@@ -13,9 +13,9 @@
   <section class="top-zone">
     <header class="topbar">
       <div class="brand">
-        <span class="brand-mark"></span>
-        <h1>全市场指数与板块资金监控台</h1>
-        <span class="brand-sub">INDEX · SECTOR FLOW</span>
+        <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="#0071e3"/><path d="M5 20L11 13L15 17L24 8M18 8H24V14" fill="none" stroke="white" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>
+        <h1>市场资金监控</h1>
+        <span class="brand-sub">全市场指数与板块</span>
       </div>
       <div class="market-status" id="market-status">正在连接数据源…</div>
       <div class="top-actions">
@@ -55,7 +55,7 @@
   <main class="mid-zone">
     <div class="switch-bar">
       <div class="switch-group">
-        <span class="switch-label">排序方向</span>
+        <span class="switch-label">板块排名</span>
         <div class="seg" id="order-switch">
           <button type="button" class="on" data-order="up">涨幅最大</button>
           <button type="button" data-order="down">跌幅最大</button>
@@ -73,7 +73,7 @@
 
     <div class="rank-head">
       <span>名次</span><span>板块</span><span>涨跌幅</span><span>流通总市值</span>
-      <span>涨跌幅 × 流通市值</span><span>主力资金线条</span><span>主力净额</span>
+      <span>涨跌幅 × 流通市值</span><span>主力资金流向</span><span>主力净额</span>
     </div>
     <div class="rank-list" id="rank-list"></div>
     <div class="rank-legend">
@@ -117,3 +117,4 @@
 <script src="/app.js"></script>
 </body>
 </html>
+

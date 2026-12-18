@@ -10,8 +10,9 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const PORT = Number(process.env.PORT || 8787);
-const HOST = process.env.HOST || '127.0.0.1';
+const desktop = process.argv.includes('--desktop');
+const PORT = desktop ? 0 : Number(process.env.PORT || 8787);
+const HOST = desktop ? '127.0.0.1' : process.env.HOST || '127.0.0.1';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
@@ -330,7 +331,7 @@ function sendJson(res, status, payload) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-    'Access-Control-Allow-Origin': '*',
+    ...(!desktop && { 'Access-Control-Allow-Origin': '*' }),
     'Content-Length': Buffer.byteLength(body)
   });
   res.end(body);
@@ -356,7 +357,20 @@ function serveStatic(res, pathname) {
   });
 }
 
+// The packaged UI is immutable. Load it once and serve only known assets.
+const assets = new Map();
+if (desktop) {
+  for (const file of ['index.html', 'styles.css', 'app.js']) {
+    assets.set('/' + file, fs.readFileSync(path.join(PUBLIC_DIR, file)));
+  }
+  // A closed launcher pipe also stops the server if Windows terminates the tray app.
+  process.stdin.on('end', () => process.exit(0)).resume();
+}
+
 const server = http.createServer(async (req, res) => {
+  if (desktop && req.headers.host !== HOST + ':' + server.address().port) {
+    return sendJson(res, 403, { error: '仅允许本机访问' });
+  }
   let u;
   try { u = new URL(req.url, 'http://localhost'); }
   catch { return sendJson(res, 400, { error: '请求格式错误' }); }
@@ -375,13 +389,21 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === '/api/sectors') {
       const type = u.searchParams.get('type') || 'industry';
-      if (!SECTOR_TYPES[type]) return sendJson(res, 400, { error: '未知板块类型', detail: type });
+      if (!Object.hasOwn(SECTOR_TYPES, type)) return sendJson(res, 400, { error: '未知板块类型', detail: type });
       const ttl = m.trading ? 4500 : 60000;
       const payload = await withCache('sectors:' + phase + ':' + type, ttl, () => fetchSectors(type), force);
       return sendJson(res, 200, { ...payload, market: marketStatus() });
     }
     if (p === '/api/health') {
       return sendJson(res, 200, { ok: true, time: beijingNow(), market: marketStatus(), sources: [SOURCE_QUOTE, SOURCE_FLOW] });
+    }
+    if (desktop) {
+      const file = p === '/' ? '/index.html' : p;
+      const body = assets.get(file);
+      if (!body) return sendJson(res, 404, { error: '文件不存在' });
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)], 'Content-Length': body.length,
+        'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      return res.end(body);
     }
     return serveStatic(res, p);
   } catch (err) {
@@ -394,6 +416,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
+  if (desktop) return console.log(server.address().port);
   console.log(`[market-dashboard] http://${HOST}:${PORT}  北京时间 ${beijingNow()}`);
   console.log(`[market-dashboard] 数据源：${SOURCE_QUOTE} / ${SOURCE_FLOW}`);
 });

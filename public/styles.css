@@ -338,3 +338,98 @@ button { cursor: pointer; }
   .sum-center { grid-column: 1 / -1; grid-row: 2; border: 0; }
   .footnote { grid-row: 3; }
 }
+
+/* 行情工作台 */
+:root{--bg:#f2f3f7;--ink:#18191d;--muted:#646974;--line:#e3e5eb;--soft-line:#edf0f5;--gold:#28547c;--blue:#006bd6;--up:#d62c42;--down:#008554}
+body{font-family:system-ui,"Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums}
+.app{grid-template-rows:max(220px,27vh) minmax(0,1fr) max(164px,19vh);gap:10px;padding-bottom:10px}
+.top-zone{background:none;border:none}
+.topbar{background:#ffffffcf;backdrop-filter:blur(20px) saturate(160%);height:50px;flex-basis:50px;padding:0 20px;border:0}
+.brand h1{font-size:18px;letter-spacing:-.03em}
+.brand-sub,.idx-code,.rk-name small,.rank-head,.sum-title,.sum-sub,.footnote,.market-status em,.center-line.muted{color:var(--muted);letter-spacing:.02em}
+.brand-sub{font-size:12px}
+.btn,.btn:hover{background:#0071e3;color:white;border:0;border-radius:20px;padding:8px 16px}
+.btn:hover{background:#005fc2}
+button{transition:transform .16s ease-out}
+button:active{transform:scale(.96)}
+button:focus-visible{outline:2px solid #0071e3;outline-offset:-2px}
+.indices{padding:10px 16px 4px;gap:12px}
+.idx-card,.mid-zone,.bottom-zone{background:white;border:none;border-radius:18px;box-shadow:0 2px 8px #16234308,0 0 0 1px #14233b06}
+.idx-card{padding:9px 16px 5px}
+.idx-name{font-size:14px}
+.idx-price{font-size:26px;letter-spacing:-.035em}
+.zone-note{color:var(--muted);padding-left:22px}
+.mid-zone,.bottom-zone{margin:0 16px}
+.switch-bar{border:0}
+.switch-label{font-size:15px;font-weight:650;color:var(--ink)}
+.seg,.tabs{background:#edeef2;border:none;padding:3px;border-radius:11px;gap:2px;flex-shrink:0}
+.seg button,.tabs button{background:none;color:#52565f;border:none;border-radius:8px;padding:6px 13px;font-size:13px;font-weight:550}
+.seg button.on,.seg button[data-order=down].on,.tabs button.on{background:white;color:var(--ink);box-shadow:0 1px 4px #10182821}
+.rank-head{background:#f6f7fa;border-radius:8px;border:none}
+.rank-head span:last-child{text-align:right}
+.rank-list{gap:0;padding:0;scrollbar-width:thin}
+.rank-row.row-up,.rank-row.row-down{background:white;border:0;border-bottom:1px solid var(--soft-line);border-radius:0;min-height:36px}
+.rank-row:hover{background:#f0f6ff;transform:none;box-shadow:none}
+.rank-no.red,.rank-no.blue{color:#535660;background:#eff0f4;border-radius:8px}
+.rank-row:nth-child(-n+3) .rank-no{color:#0063c9;background:#e6f2ff}
+.rk-score,.rk-name b{font-weight:600}
+.line-track:before{background:#eef0f4;height:5px;border-radius:6px;transform:translateY(-50%)}
+.line{height:5px}
+.line:after{display:none}
+.sum-center{border-color:var(--line);border-style:solid;border-width:0 1px}
+.tooltip,.trend-tip,.donut-pop{border-radius:14px}
+.refresh-toast.show{position:fixed;right:1rem;top:3rem;z-index:20;max-width:90vw;box-shadow:0 4px 20px #0002}
+.topbar{position:relative;z-index:3}
+@media(max-height:699px),(max-width:900px){
+ html,body{height:auto;overflow:visible}
+ .app{height:auto;grid-template-rows:250px auto auto}
+ .rank-row{min-height:44px}
+ .bottom-zone{grid-template-rows:auto auto auto;padding:14px}
+ .sum-center{border:0}
+}
+@media(max-width:900px){
+ .brand-sub{display:none}
+ .topbar,.switch-group.right{flex-wrap:wrap}
+ .switch-group.right{flex-basis:100%;justify-content:flex-start}
+ .sector-meta{flex-basis:100%;white-space:normal}
+ .idx-card{padding:8px}
+ .idx-price{font-size:20px}
+ .idx-chg{font-size:11px}
+}
+@media(max-width:740px){
+ .app{grid-template-rows:auto auto auto}
+ .topbar{height:auto;flex-basis:auto;gap:6px;padding:10px 12px}
+ .market-status{order:3;flex-basis:100%;white-space:normal;flex-wrap:wrap}
+ .top-actions{margin-left:auto}
+ .clock{display:none}
+ .indices{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding:10px;flex:auto}
+ .idx-card{flex:0 0 88%;height:188px;scroll-snap-align:center;padding:12px}
+ .idx-price{font-size:25px}
+ .mid-zone,.bottom-zone{margin:0 8px;padding:10px}
+ .rank-head{display:none}
+ .rank-row.row-up,.rank-row.row-down{grid-template-columns:26px 1fr auto auto;gap:6px;padding:10px 0;flex:auto}
+ .rk-line{grid-column:2/4;grid-row:2}
+ .rk-flow{grid-column:4;grid-row:2}
+ .rk-cap{grid-column:2/5;grid-row:3}
+ .rk-cap:before{content:"流通市值 "}
+ .rk-score:before{content:"加权 ";font-size:10px;color:var(--muted)}
+ .rk-score small{display:none}
+ .rk-score:after{content:"亿";font-size:10px}
+ .rank-legend,.legend-right,.sector-meta{display:block;white-space:normal;height:auto;overflow:visible;flex:auto}
+ .bottom-zone{display:flex;flex-direction:column;gap:12px}
+ .sum-center{order:2}
+ .footnote{order:3;display:block}
+ .tabs button,.seg button{padding:8px 10px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}button:active{transform:none}}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){.topbar{background:white;backdrop-filter:none}.idx-card,.mid-zone,.bottom-zone{outline:1px solid #666}}
+@media(max-width:900px),(max-height:699px){
+ .rank-list{flex:none;overflow:visible}
+ .rank-row.row-up,.rank-row.row-down{flex:none;min-height:44px}
+}
+@media(max-width:740px){
+ .rank-row.row-up,.rank-row.row-down{overflow:visible;min-height:108px}
+}
+@media(min-width:901px) and (min-height:700px){
+ .rank-row.row-up,.rank-row.row-down{min-height:34px}
+}
