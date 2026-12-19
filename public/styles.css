@@ -146,7 +146,7 @@ button { cursor: pointer; }
 /* ---------- 中间：排序榜 ---------- */
 .mid-zone {
   /* 列宽可收缩，避免窄窗口把内容撑出容器而产生横向拖条 */
-  --cols: 40px minmax(0, 160px) minmax(0, 96px) minmax(0, 122px) minmax(0, 150px) minmax(90px, 1fr) minmax(0, 110px);
+  --cols: 40px minmax(0, 160px) minmax(0, 96px) minmax(0, 122px) minmax(0, 150px) 94px minmax(90px, 1fr) minmax(0, 110px);
   display: flex; flex-direction: column; min-height: 0; min-width: 0;
   padding: 0 12px 4px;
 }
@@ -219,6 +219,7 @@ button { cursor: pointer; }
 .rk-score { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .rk-score small { font-size: 10px; font-weight: 400; color: var(--muted); margin-left: 3px; }
 .rk-line { min-width: 0; }
+.rk-impact { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .line-track { position: relative; display: block; width: 100%; height: 16px; }
 .line-track::before {
   content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px;
@@ -317,7 +318,7 @@ button { cursor: pointer; }
 .tt-foot { margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.14); color: #aeb4bf; font-size: 10.5px; }
 
 @media (max-width: 1200px) {
-  .mid-zone { --cols: 34px minmax(0, 126px) minmax(0, 78px) minmax(0, 100px) minmax(0, 126px) minmax(70px, 1fr) minmax(0, 96px); }
+  .mid-zone { --cols: 34px minmax(0, 126px) 74px 96px 128px 76px minmax(70px, 1fr) 96px; }
   .sector-meta { font-size: 10.5px; }
   .donut-wrap, .donut { width: 92px; height: 92px; }
   .donut-wrap { flex-basis: 92px; }
@@ -330,7 +331,8 @@ button { cursor: pointer; }
   .app { height: auto; min-height: 100vh; grid-template-rows: 260px 620px 220px; }
   .indices { gap: 6px; }
   .idx-price { font-size: 20px; }
-  .mid-zone { --cols: 30px minmax(0, 100px) minmax(0, 68px) minmax(0, 88px) minmax(0, 110px) minmax(60px, 1fr) minmax(0, 84px); }
+  .mid-zone { --cols: 28px minmax(70px, 100px) 62px 78px 110px 66px minmax(70px, 1fr) 82px; }
+  .rk-impact { font-size: 12px; }
   .rk-name b { font-size: 12px; }
   .rk-score { font-size: 13px; }
   .switch-bar { flex-wrap: wrap; }
@@ -410,7 +412,9 @@ button:focus-visible{outline:2px solid #0071e3;outline-offset:-2px}
  .rank-row.row-up,.rank-row.row-down{grid-template-columns:26px 1fr auto auto;gap:6px;padding:10px 0;flex:auto}
  .rk-line{grid-column:2/4;grid-row:2}
  .rk-flow{grid-column:4;grid-row:2}
- .rk-cap{grid-column:2/5;grid-row:3}
+ .rk-cap{grid-column:2/4;grid-row:3}
+ .rk-impact{grid-column:4;grid-row:3;text-align:right}
+ .rk-impact:before{content:"冲击度 ";font-weight:400;color:var(--muted)}
  .rk-cap:before{content:"流通市值 "}
  .rk-score:before{content:"加权 ";font-size:10px;color:var(--muted)}
  .rk-score small{display:none}

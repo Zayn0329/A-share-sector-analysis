@@ -1,100 +1,91 @@
-"""
-一键把本项目文件同步到 https://github.com/Zayn0329/A-share-sector-analysis
-
-用途：当网络无法直连 github.com（git push 被拦）但可访问 api.github.com 时，
-通过 GitHub Contents API 上传文件；不会覆盖仓库里已有的 README.md。
-
-用法（Windows）：
-    set GITHUB_TOKEN=你的token
-    python upload_to_github.py
-
-令牌要求：classic PAT 勾选 repo，或 fine-grained PAT 对该仓库授予 Contents 读写。
-令牌只从环境变量读取，不会写入本文件、不会打印。
-"""
-
-import os
-import sys
+"""Check the release locally or publish a reviewed main commit and its tag."""
+import argparse
 import json
-import base64
-import urllib.request
-import urllib.error
+import re
+import subprocess
+from datetime import date
+from pathlib import Path
+from zipfile import ZipFile
 
-OWNER = "Zayn0329"
-REPO = "A-share-sector-analysis"
-BRANCH = "main"
-API = f"https://api.github.com/repos/{OWNER}/{REPO}/contents/"
-
-FILES = [
-    ".gitignore",
-    "package.json",
-    "server.js",
-    "start.bat",
-    "upload_to_github.py",
-    "public/index.html",
-    "public/styles.css",
-    "public/app.js",
-]
-
-TOKEN = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-if not TOKEN:
-    print("缺少令牌：请先设置环境变量 GITHUB_TOKEN（需要 Contents 读写权限）。")
-    sys.exit(1)
+ROOT = Path(__file__).resolve().parent
+REPO = "Zayn0329/A-share-sector-analysis"
+BRANCH = "refs/heads/main"
 
 
-def request(method, path, body=None):
-    url = API + path
-    data = json.dumps(body).encode("utf-8") if body is not None else None
-    req = urllib.request.Request(
-        url,
-        data=data,
-        method=method,
-        headers={
-            "Authorization": "Bearer " + TOKEN,
-            "Accept": "application/vnd.github+json",
-            "Content-Type": "application/json",
-            "User-Agent": "market-dashboard-uploader",
-        },
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=25) as res:
-            raw = res.read().decode("utf-8") or "{}"
-            return res.status, json.loads(raw)
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return 404, {}
-        detail = e.read().decode("utf-8", "replace")[:300]
-        raise RuntimeError(f"HTTP {e.code}: {detail}") from None
+def git(*args):
+    return subprocess.check_output(
+        ["git", *args], cwd=ROOT, encoding="utf-8", errors="replace"
+    ).strip()
 
 
-def main():
-    root = os.path.dirname(os.path.abspath(__file__))
-    for rel in FILES:
-        full = os.path.join(root, *rel.split("/"))
-        if not os.path.isfile(full):
-            print("跳过（文件不存在）:", rel)
-            continue
-        with open(full, "rb") as f:
-            content = f.read()
+def require(condition, message):
+    if not condition:
+        raise SystemExit(message)
 
-        status, current = request("GET", rel)
-        body = {
-            "message": ("Update " if status == 200 else "Add ") + rel,
-            "content": base64.b64encode(content).decode("ascii"),
-            "branch": BRANCH,
-        }
-        if status == 200 and current.get("sha"):
-            body["sha"] = current["sha"]
 
-        _, out = request("PUT", rel, body)
-        action = "更新" if status == 200 else "新增"
-        print(f"{action} {rel} -> {out.get('content', {}).get('html_url', 'OK')}")
+def read(path):
+    return (ROOT / path).read_text(encoding="utf-8-sig")
 
-    print(f"\n完成：https://github.com/{OWNER}/{REPO}/tree/{BRANCH}")
+
+def check():
+    version = json.loads(read("package.json"))["version"]
+    require(re.fullmatch(r"\d+\.\d\.\d", version), "请核对项目的三段式版本号")
+    major, minor, patch = version.split(".")
+    label = f"v{major}.{minor}{patch}"
+    require(f'AssemblyVersion("{version}.0")' in read("desktop/Money.cs"), "桌面版本号不匹配")
+    doc = read("README.md")
+    current = re.search(r"当前版本：(v[\d.]+)\*\*（(\d{4}-\d{2}-\d{2})）", doc)
+    require(current and current[1] == label, "README 当前版本不匹配")
+    stamp = date.fromisoformat(current[2]).isoformat()
+    for section in ("一、目前版本功能总览", "二、版本更新", "十、版本记录"):
+        require(f"## {section}" in doc, f"缺少 README 章节 {section}")
+    for text, prefix, expected in [
+        (doc, "### v", f"### {label}（{stamp}）"),
+        (doc, "| **v", f"| **{label}** | **{stamp}** |"),
+        (read("CHANGELOG.md"), "## v", f"## {label} — {stamp}"),
+    ]:
+        first = next((line for line in text.splitlines() if line.startswith(prefix)), "")
+        require(first.startswith(expected), f"最新版本记录应以 {expected} 开头")
+    require(f"{REPO}/raw/refs/heads/main/Money.exe" in doc, "请核对下载地址")
+    assets = {"server.js", "public/index.html", "public/styles.css", "public/app.js"}
+    with ZipFile(ROOT / "Money.exe") as bundle:
+        require(set(bundle.namelist()) == assets | {"LICENSE", "node.exe"}, "程序包文件清单异常")
+        require(bundle.testzip() is None, "程序包损坏")
+        for name in assets:
+            require(bundle.read(name).replace(b"\r\n", b"\n") == read(name).encode(),
+                    f"请重新打包，程序内 {name} 与源码不一致")
+    print(f"{label}  {stamp}  文档与内嵌资源检查通过", flush=True)
+    return label
+
+
+def publish(label):
+    require(git("symbolic-ref", "HEAD") == BRANCH, "请在 main 分支发布")
+    require(not git("status", "--porcelain"), "请先审核并提交变更")
+    remote = git("remote", "get-url", "--push", "--all", "origin").removesuffix(".git")
+    require(remote in (f"https://github.com/{REPO}", f"git@github.com:{REPO}"), "请核对 origin")
+    sha = git("rev-parse", "HEAD")
+    tag = f"refs/tags/{label}"
+    # Never overwrite a tag, force push, or publish a partial release.
+    refs = dict(line.split()[::-1] for line in git("ls-remote", "origin", BRANCH, tag).splitlines())
+    require(refs.get(tag, sha) == sha, "版本标签已被其他提交使用")
+    if refs.get(BRANCH) != sha:
+        require(refs.get(BRANCH), "未找到远端 main 分支")
+        git("merge-base", "--is-ancestor", refs[BRANCH], sha)
+        files = set(git("diff", "--name-only", refs[BRANCH], sha).splitlines())
+        required = {"README.md", "CHANGELOG.md", "Money.exe", "package.json", "desktop/Money.cs"}
+        require(required <= files, f"版本提交缺少 {sorted(required - files)}")
+    git("push", "--atomic", "origin", f"{sha}:{BRANCH}", f"{sha}:{tag}")
+    lines = git("ls-remote", "origin", BRANCH, tag).splitlines()
+    require(set(lines) == {f"{sha}\t{BRANCH}", f"{sha}\t{tag}"}, "远端校验失败")
+    print(f"https://github.com/{REPO}/commit/{sha}")
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except Exception as exc:
-        print("上传失败:", exc)
-        sys.exit(1)
+    cli = argparse.ArgumentParser(description=__doc__)
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="仅检查，默认行为")
+    mode.add_argument("--publish", action="store_true", help="发布已审核的提交并核对远端")
+    args = cli.parse_args()
+    release = check()
+    if args.publish:
+        publish(release)

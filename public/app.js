@@ -325,6 +325,13 @@ async function loadIndices(force) {
 
 /* ---------------- 板块排序榜 ---------------- */
 
+function sectorImpact({score, amount}) {
+  // score 已将涨跌幅从百分数转为小数，与成交额均以元计。
+  if (!Number.isFinite(score) || !Number.isFinite(amount) || amount <= 0) return null;
+  const ratio = score / amount;
+  return Number.isFinite(ratio) ? ratio : null;
+}
+
 function renderRanks() {
   const list = $('#rank-list');
   const d = state.sectors;
@@ -350,12 +357,14 @@ function renderRanks() {
     const flowRed = (x.mainNet || 0) >= 0;
     const width = Math.max(2, Math.abs(x.mainNet || 0) / maxFlow * 100);
     const scoreCls = x.score >= 0 ? 'up' : 'down';
+    const impact = sectorImpact(x);
     return `<div class="rank-row ${x.score >= 0 ? 'row-up' : 'row-down'}" data-code="${esc(x.code)}">
       <span class="rank-no ${x.score >= 0 ? 'red' : 'blue'}">${i + 1}</span>
       <span class="rk-name"><b>${esc(x.name)}</b><small>${esc(x.code)}</small></span>
       <span class="rk-chg ${cls(x.changePct)}">${pct(x.changePct)}</span>
       <span class="rk-cap">${money(x.floatCap)}</span>
       <span class="rk-score ${scoreCls}">${yi(x.score, true)}<small>亿元</small></span>
+      <span class="rk-impact ${cls(impact)}">${signed(impact, 3)}</span>
       <span class="rk-line"><span class="line-track"><span class="line ${flowRed ? 'red' : 'blue'}" style="width:${width.toFixed(2)}%"></span></span></span>
       <span class="rk-flow ${flowRed ? 'up' : 'blue'}">${yi(x.mainNet, true)}亿</span>
     </div>`;
@@ -465,8 +474,8 @@ function renderSummary(d) {
   $('#donut-out-center').textContent = '流出前十';
   $('#sum-in-value').textContent = yi(inSum, true) + ' 亿';
   $('#sum-out-value').textContent = '−' + fmtNum(outSum / 1e8, 2) + ' 亿';
-  $('#sum-in-sub').textContent = `全市场 ${items.length} 个板块 · 净流入前 ${inflow.length} 位，扇区为净流入占比`;
-  $('#sum-out-sub').textContent = `全市场 ${items.length} 个板块 · 净流出前 ${outflow.length} 位，扇区为净流出占比`;
+  $('#sum-in-sub').textContent = `本次统计 ${items.length} 个板块 · 净流入前 ${inflow.length} 位，扇区为净流入占比`;
+  $('#sum-out-sub').textContent = `本次统计 ${items.length} 个板块 · 净流出前 ${outflow.length} 位，扇区为净流出占比`;
 
   const centerHtml =
     `<div class="center-line center-timestamp">数据时点 <b class="meta-time">${esc(d && d.dataTime ? d.dataTime : '—')}</b>（北京时间）· ${esc(d && d.market ? d.market.aShare : '最近交易日')} · 来源 ${esc(d && d.source ? d.source : '—')}</div>` +
@@ -478,18 +487,35 @@ function renderSummary(d) {
   $('#sum-center').title = centerHtml.replace(/<[^>]+>/g, '');
 }
 
+function resetSummary(message) {
+  for (const side of ['in','out']) {
+    $('#donut-' + side).replaceChildren();
+    $('#donut-' + side + '-center').textContent = '—';
+    $('#donut-' + side + '-pop').classList.remove('show');
+    $('#sum-' + side + '-value').textContent = '—';
+    $('#sum-' + side + '-sub').textContent = '';
+  }
+  $('#sum-center').textContent = message;
+  $('#sector-meta').textContent = message;
+  $('#sector-meta').title = '';
+  $('#footnote').textContent = '';
+  $('#footnote').title = '';
+}
+let sectorRequest = 0;
 async function loadSectors(force) {
+  const request = ++sectorRequest;
   try {
     const d = await api('/api/sectors?type=' + state.type + (force ? '&force=1' : ''));
+    if (request !== sectorRequest) return {ok:true};
     state.sectors = d;
     renderMarket(d.market);
     applyRefreshSchedule(d.market);
     // 分段渲染：时间与各段整体不换行，但段与段之间允许折行，避免时间戳被省略号截断
     const metaSegs = [
-      `全市场 <b class="meta-num">${esc(String(d.count))}</b> 个${esc(d.label)}（源 ${esc(String(d.rawTotal))} 条 / 去重后）`,
+      `${d.limited ? '公开目录' : d.complete ? '全市场' : '部分数据'} <b class="meta-num">${esc(String(d.count))}</b> 个${esc(d.label)}（源 ${esc(String(d.rawTotal))} 条 / 去重后）`,
       `数据时点 <b class="meta-time">${esc(d.dataTime || '—')}</b>`
     ];
-    if (!d.complete) metaSegs.push(`分页取数 ${esc(String(d.returned))}/${esc(String(d.rawTotal))}`);
+    if (!d.complete) metaSegs.push(`有效返回 ${esc(String(d.returned))}/${esc(String(d.rawTotal))}`);
     if (d.upstreamError) metaSegs.push(`上游异常，展示缓存：${esc(d.upstreamError)}`);
     metaSegs.push(`自动刷新 ${esc(refreshLabel(d.market, 'sectors'))}`);
     $('#sector-meta').innerHTML = metaSegs
@@ -505,7 +531,13 @@ async function loadSectors(force) {
     renderSummary(d);
     return { ok: !d.upstreamError, error: d.upstreamError || '' };
   } catch (e) {
-    $('#sector-meta').textContent = '数据源暂不可用';
+    if (request !== sectorRequest) return {ok:true};
+    if (state.sectors) {
+      $('#sector-meta').textContent = '刷新失败 · 保留上次数据 ' + state.sectors.dataTime;
+      return {ok:false, error:e.message};
+    }
+    resetSummary('板块数据暂不可用');
+    if (e.message === 'fetch failed') e.message = '无法连接板块数据源，请稍后刷新';
     $('#rank-list').innerHTML = `<div class="rank-empty">数据源暂不可用：${esc(e.message)}<br>页面不展示任何模拟或编造数据。</div>`;
     $('#footnote').textContent = '数据源暂不可用，页面不展示模拟数据。';
     if (refreshPhase === null) applyRefreshSchedule(null);
@@ -540,6 +572,7 @@ function bindRankEvents() {
       `<span>流通总市值</span><b>${money(x.floatCap)}</b>` +
       `<span>总市值</span><b>${money(x.marketCap)}</b>` +
       `<span>排序指标</span><b>${yi(x.score, true)} 亿</b>` +
+      `<span>冲击度（排序指标 ÷ 成交额）</span><b>${signed(sectorImpact(x), 3)}</b>` +
       `<span>主力净额</span><b class="${x.mainNet >= 0 ? 'up' : 'blue'}">${yi(x.mainNet, true)} 亿</b>` +
       `<span>主力净占比</span><b>${pct(x.mainPct)}</b>` +
       `<span>超大单净额</span><b>${yi(x.superNet, true)} 亿</b>` +
@@ -636,6 +669,7 @@ function bindControls() {
     state.type = btn.dataset.type;
     $$('#tabs button').forEach(b => b.classList.toggle('on', b === btn));
     state.sectors = null;
+    resetSummary('正在加载板块数据…');
     $('#rank-list').innerHTML = '<div class="rank-empty">正在取数…</div>';
     loadSectors();
   });

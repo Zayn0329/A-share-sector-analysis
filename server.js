@@ -266,7 +266,7 @@ function normalizeSector(r) {
   };
 }
 
-async function fetchSectors(type) {
+async function fetchPages(type) {
   const cfg = SECTOR_TYPES[type];
   const first = await fetchSectorPage(cfg.t, 1);
   const total = first.total;
@@ -278,6 +278,60 @@ async function fetchSectors(type) {
     )
   );
   const raw = [first.diff, ...rest.map(p => p.diff)].flat();
+
+  return { raw, total, failedPages };
+}
+
+// The public directory lists a narrower set than the hierarchical sector feed.
+async function directory() {
+  const res = await fetch('https://data.eastmoney.com/bkzj/hy.html', {
+    signal: AbortSignal.timeout(9000), headers: { 'User-Agent': UA }
+  });
+  if (!res.ok) throw Error('板块目录不可用');
+  const html = (await res.text()).split('class="bkselectorpop"')[1] || '';
+  const [header, ...groups] = html.split('class="pop-cont"');
+  const labels = [...header.matchAll(/<li[^>]*>(行业|概念|地域)<\/li>/g)];
+  const codes = {};
+  labels.forEach(([_, label], i) => {
+    const links = (groups[i] || '').split('</div>')[0];
+    codes[label] = [...new Set([...links.matchAll(/href="\/bkzj\/(BK[0-9]+)\.html"/g)].map(m => m[1]))];
+  });
+  if (!['行业','概念','地域'].every(k => codes[k]?.length)) throw Error('板块目录未完整加载');
+  return { codes };
+}
+
+async function fetchDirectoryQuotes(type) {
+  const { codes } = await withCache('directory', 3600000, directory, false);
+  const ids = codes[SECTOR_TYPES[type].label.slice(0,2)];
+  const raw = [];
+  let failedPages = 0, next = 0;
+  async function worker() {
+    while (next < ids.length) {
+      const batch = ids.slice(next, next + 90);
+      next += 90;
+      const secids = batch.map(id => '90.' + id).join(',');
+      try {
+        const json = await getJson('https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&invt=2&secids=' + secids + '&fields=' + SECTOR_FIELDS);
+        const rows = json.data.diff.filter(r => batch.includes(r.f12) &&
+          [r.f3,r.f21,r.f62,r.f124].every(v => num(v) !== null) && r.f21 > 0);
+        raw.push(...rows);
+      } catch { failedPages++; }
+    }
+  }
+  await Promise.all([worker(),worker()]);
+  if (!raw.length) throw Error('东方财富板块行情暂时无法连接，请稍后刷新');
+  return { raw, total: ids.length, failedPages, limited: true };
+}
+
+let retryAfter = 0;
+async function fetchSectors(type) {
+  let data;
+  if (Date.now() >= retryAfter) {
+    try { data = await fetchPages(type); }
+    catch { retryAfter = Date.now() + 300000; }
+  }
+  if (!data?.raw.length) data = await fetchDirectoryQuotes(type);
+  const {raw, total, failedPages, limited = false} = data;
 
   // 分级行业里存在数值完全相同的重复口径条目（如「银行」与「银行Ⅱ」），保留名称更短的一条
   const dedup = new Map();
@@ -302,8 +356,8 @@ async function fetchSectors(type) {
   }
 
   return {
-    type, label: cfg.label,
-    source: SOURCE_FLOW,
+    type, label: SECTOR_TYPES[type].label,
+    limited, source: limited ? '东方财富公开板块目录及批量行情（仅统计有效返回，覆盖范围可能小于分级榜单）' : SOURCE_FLOW,
     dataTime,
     rawTotal: total,
     count: items.length,
