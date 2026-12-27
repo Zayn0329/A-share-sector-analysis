@@ -31,7 +31,13 @@
     }
     return rows;
   }
-  if(typeof module!=='undefined'){module.exports={normalize,fromCSV};return}
+  // Use the unrounded close-to-close change, including repeat hits within a regime.
+  const blue='#1671ed',yellow='#edbc00';
+  function amvHighlight(rate){
+    if(!Number.isFinite(rate))return null;
+    return rate>=4?blue:rate<=-2.3?yellow:null;
+  }
+  if(typeof module!=='undefined'){module.exports={normalize,fromCSV,amvHighlight};return}
   const $=s=>document.getElementById(s);
   const container=$('pair');
   const compare=document.body.classList.contains('compare');
@@ -44,6 +50,9 @@
   let span=60,amv=[],sh=[],source='',tick=0;
   if(!compare)container.innerHTML='<div class="pairbar"><div><strong id="stateText">正在读取日线</strong> <span id="pairDates"></span></div><div class="lengths">'+[30,60,120].map(n=>'<button data-len="'+n+'">'+n+'日</button>').join('')+'<a href="/compare.html">叠加查看</a><a href="/desk.html#amv">导入</a></div></div>'+
     ['活跃市值 · 0AMV','上证指数 · 000001'].map((s,i)=>'<div class="pairpanel"><div><b>'+s+'</b> <span id="legend'+i+'"></span></div><svg id="bars'+i+'" viewBox="0 0 670 157" role="img" aria-label="'+s+'日K"></svg></div>').join('');
+  const legendHost=compare?$('amvAxis').parentElement:container.querySelector('.pairpanel b');
+  legendHost.insertAdjacentHTML('beforeend','<span class="amv-key" title="活跃市值收盘相对昨收">'+
+    '<span style="--swatch:'+blue+'">≥ +4%</span><span style="--swatch:'+yellow+'">≤ −2.3%</span></span>');
   function box(){
     try{
       const rows=JSON.parse(localStorage.getItem(key)||'null');
@@ -63,7 +72,7 @@
     $('stateText').style.color=valid?stateColor(a.next):neutral;
     $('pairDates').textContent=a?a.date+' 收盘　'+label+(a.trigger?'　最近切换 '+a.trigger:''):'可在副屏导入 0AMV 日线 CSV';
     if(compare){
-      window.drawComparison({sh,active,span,source:label});
+      window.drawComparison({sh,active,span,source:label,amvHighlight});
       return;
     }
     if($('rate')){
@@ -92,10 +101,11 @@
         for(const x of [min,(max+min)/2,max])html+='<path d="M4 '+Y(x)+'H610" stroke="#dedee1"/><text x="667" y="'+(Y(x)+4)+'" text-anchor="end">'+x.toFixed(i?2:0)+'</text>';
         bars.forEach((b,j)=>{
           if(!b)return;
-          const s=color(b.c-b.o),xx=X(j),w=Math.max(1,step*.59);
+          const highlight=i===0?amvHighlight(b.rate):null;
+          const s=highlight||color(b.c-b.o),xx=X(j),w=Math.max(1,step*.59);
           const regime=series[0][j];
           if(regime?.day!=null)html+='<rect x="'+(xx-step/2)+'" y="3" width="'+step+'" height="128" fill="'+stateColor(regime.day)+'" opacity=".055"/>';
-          html+='<g stroke="'+s+'"><path d="M'+xx+' '+Y(b.h)+'V'+Y(b.l)+'"/><rect x="'+(xx-w/2)+'" width="'+w+'" y="'+Y(Math.max(b.o,b.c))+'" height="'+Math.max(.8,Math.abs(Y(b.c)-Y(b.o)))+'" fill="'+(b.c>b.o?'#fff':s)+'"/></g>';
+          html+='<g stroke="'+s+'"><path d="M'+xx+' '+Y(b.h)+'V'+Y(b.l)+'"/><rect x="'+(xx-w/2)+'" width="'+w+'" y="'+Y(Math.max(b.o,b.c))+'" height="'+Math.max(.8,Math.abs(Y(b.c)-Y(b.o)))+'" fill="'+(!highlight&&b.c>b.o?'#fff':s)+'"/></g>';
           if(!i&&b.day!==b.next)html+='<circle cx="'+xx+'" cy="5" r="3" fill="'+stateColor(b.next)+'"/>';
         });
         html+='<text x="4" y="151">'+dates[0]+'</text><text x="607" text-anchor="end" y="151">'+dates.at(-1)+'</text>';

@@ -190,3 +190,16 @@ h2,.desk h2,.metrics b,.market .idx-price{font-weight:600}
  #pairDates{display:block;margin:3px 0}
  .pairpanel>div{font-size:12px}
 }
+
+/* 0AMV daily threshold legend */
+#pair .amv-key{display:inline-flex;align-items:center;gap:10px;margin-left:6px;font-size:12px;font-weight:400;color:var(--secondary);vertical-align:middle}
+.amv-key span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.amv-key span:before{content:"";width:8px;height:12px;border-radius:2px;background:var(--swatch)}
+#pair .pairpanel b{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.compare #pair h2{flex-wrap:wrap;align-content:flex-start}
+@media(max-width:900px){
+ @supports(grid-template-rows:subgrid){
+  .compare #pair .quotes>div:not(.date){grid-row:span 2;display:grid;grid-template-rows:subgrid;row-gap:0}
+ }
+}
+@media(max-width:690px){#pair .amv-key{margin-left:0;gap:7px;font-size:11px}}

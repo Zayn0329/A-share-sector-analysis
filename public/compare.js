@@ -5,7 +5,7 @@
   const ink=v=>v>0?'#cf2739':v<0?'#008452':'#757579';
   const pct=v=>Number.isFinite(v)?(v>0?'+':'')+v.toFixed(2)+'%':'—';
   let relative=location.hash==='#return', latest, date, step, left, dates=[], inspect;
-  function render({sh,active,span,source}){
+  function render({sh,active,span,source,amvHighlight}){
     dates=Array.from(new Set([...sh,...active].map(b=>b.date))).sort().slice(-span);
     const rows=[sh,active].map(list=>{
       const byDate=new Map(list.map(b=>[b.date,b]));
@@ -74,7 +74,8 @@
         const b=list[i];
         if(!b)return;
         const width=Math.max(.8,Math.min(k?15:26,step*(k ? .36 : .68)));
-        const stroke=ink(b.c-b.o),o=y(b.o,k),c=y(b.c,k);
+        const highlight=k===1?amvHighlight(b.rate):null;
+        const stroke=highlight||ink(b.c-b.o),o=y(b.o,k),c=y(b.c,k);
         const y1=Math.min(c,o),y2=Math.max(c,o);
         layers[k].push('<g stroke="'+stroke+'" stroke-width="'+(step<6 ? .8 : k?1.1:1.5)+'">'+
           '<path d="M'+xx+' '+y(b.h,k)+'V'+y1+'M'+xx+' '+y2+'V'+y(b.l,k)+'"/>'+
