@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>副屏盯盘 · Money</title>
+<link rel="stylesheet" href="/money.css">
+</head><body class="desk">
+<script src="/menu.js"></script>
+<main>
+<div class="toolbar"><div class="ticker"><h1>副屏盯盘</h1><span class="sub" id="time"></span></div>
+<div class="tools"><button id="refresh">刷新行情</button><button id="edit" class="solid">管理自选</button></div></div>
+<section class="glass metrics">
+<div><small>活跃市值 · 0AMV <button id="upload">导入</button></small><b id="rate">未接入</b><small id="cap">等待读入本地收盘记录</small></div>
+<div><small>观察范围</small><b id="count">—</b><small id="scope">正在核验沪深报价</small></div>
+<div><small>低开 / 日低触及 −3.5%</small><b id="risk">—</b><small id="riskTime">按报价日昨收计算</small></div>
+<div><small>B101 · 六项同现</small><b id="signals">—</b><small id="signalDate">收盘日线核对中</small></div>
+</section>
+<section id="pair" class="glass"></section>
+<div class="workspace">
+<article class="glass"><div class="rowline"><h2 id="listName">个股观察</h2>
+<div class="tools"><button id="all" class="solid">全部</button><button id="flag">低开或触线</button><button id="focus">B101</button></div></div>
+<div class="quotes"><table><thead><tr><th>股票</th><th>现价</th><th>涨跌</th><th>开盘</th><th>日低</th><th>J 值</th><th>收盘距黄线</th></tr></thead><tbody id="rows"></tbody></table>
+<div id="empty" class="message">正在连接行情…</div></div>
+<div class="sub" id="hint" role="status"></div>
+</article>
+<article class="glass" id="structure">
+<div class="rowline"><div class="ticker"><h2 id="stock">量价结构</h2><small id="date"></small></div><button id="pin" disabled>加入自选</button></div>
+<div id="opening" class="sub"></div>
+<div id="spark"><p class="message">选择左侧股票，查看近期日线、成交量与 KDJ。</p></div>
+<div id="readout" class="sub"></div>
+<div id="facts" class="facts"></div>
+<p id="wave" class="sub"></p>
+</article></div>
+<footer>腾讯报价 · 交易时段约 10 秒刷新。价格红涨绿跌，K 线与量柱按收盘相对开盘着色。列表中的日低为全日行情，详情的前十分钟最低仅取同日报价对应的 09:35 和 09:40 两根五分钟线。指标按最近已收日线计算，盘中不更新。<details><summary>数据与筛选口径</summary>
+<p>只观察沪深 A 股，剔除 ST、退市标记和报价状态不明的代码。仅当日有效报价参与 B101 条件核对，非交易日可看历史快照。白线为双重 EMA10，黄线为 MA14、28、57、114 的均值。B101 同时要求白线在黄线上方、收盘高于黄线、两线上行、J＜13、DIFF＞0。仅列技术条件，不含组合、仓位和成交约束。</p>
+<p>近 20 根中首根收阳、涨幅至少 5% 且成交量不低于此前五日均量三倍的日线为启动，区间止于最高收盘日。区间内至少两根涨幅达 5% 的阳线，随后至少两日回调。阴量比取峰值阳量日后最大阴量除以峰值阳量。图形统计不确认资金意图。仅供研究，不接交易账户。</p></details></footer>
+</main>
+<dialog id="manage"><form id="codesForm"><h2>副屏自选</h2>
+<label for="codes">最多 30 只沪深股票，代码之间用空格或逗号分隔。</label>
+<input id="codes" placeholder="输入六位股票代码" autocomplete="off">
+<small>自选保存在当前浏览器和端口。重启桌面版后端口可能变化，可先复制代码留存。清空后显示成交额榜前列。</small>
+<div class="tools"><button type="button" data-close>取消</button><button type="button" id="clear">清空</button><button class="solid">保存并查看</button></div>
+</form></dialog>
+<dialog id="amv"><h2>活跃市值</h2><p>可导入本地 0AMV 日线 CSV，需按日期升序包含日期、开盘、最高、最低、收盘列。手动导入仅在浏览器内解析。</p><p>收盘涨幅 ≥ 4% 后次日上限 100%，跌幅 ≥ 2.3% 后为 0%，中间保持。底色表示当日区间，圆点表示收盘切换。区间提示不执行交易，不替代个股判断。</p>
+<input type="file" accept=".csv" id="csv" aria-label="选择 0AMV 日线 CSV"><p id="amvStatus" role="status"></p><div class="tools"><button id="forget">清除记录</button><button data-close class="solid">完成</button></div></dialog>
+<script src="/desk.js"></script>
+<script src="/regime.js"></script></body></html>

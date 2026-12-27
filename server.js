@@ -369,6 +369,53 @@ async function fetchSectors(type) {
   };
 }
 
+// Back off a failing provider across the entire scan. Never merge quote series.
+const retryAt = new Map();
+async function fetchDaily(symbol) {
+  const code = symbol.slice(2);
+  const id = (symbol.startsWith('sh')?'1.':'0.')+code;
+  const sources = {
+    async east() {
+      const {data}=await getJson('https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+id+
+        '&klt=101&fqt=1&lmt=320&end=20500101&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56');
+      if(data?.code!==code||!data.klines?.length)return;
+      return {name:data.name,source:'东财前复权',raw:data.klines.map(row=>row.split(','))};
+    },
+    async tencent() {
+      const json=await getJson('https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param='+symbol+',day,,,320,qfq');
+      const stock=json.data?.[symbol];
+      if (!stock?.qfqday?.length&&!stock?.day?.length)return;
+      return {name:stock.qt?.[symbol]?.[1]||symbol,source:stock.qfqday?.length?'腾讯前复权':'腾讯原始日线',
+        raw:stock.qfqday?.length?stock.qfqday:stock.day};
+    },
+    async sina() {
+      const list=await getJson('https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol='+symbol+'&scale=240&ma=no&datalen=320');
+      if(!Array.isArray(list)||!list.length)return;
+      return {name:symbol,source:'新浪不复权',raw:list.map(b=>[b.day,b.open,b.close,b.high,b.low,b.volume])};
+    }
+  };
+  for(const [key,load] of Object.entries(sources)) {
+    if(retryAt.get(key)>Date.now())continue;
+    try {
+      const result=await load();
+      if(result)return result;
+    } catch {
+      retryAt.set(key,Date.now()+60000);
+    }
+  }
+  throw Error('无可用日线或来源冷却中，请稍后重试');
+}
+
+// Batch the public snapshot. Unknown instruments never become candidates.
+async function snapshots(symbols) {
+  const res=await fetch('https://qt.gtimg.cn/q='+symbols.join(','),{
+    signal:AbortSignal.timeout(8000),headers:{'User-Agent':UA}
+  });
+  if(!res.ok)throw Error('个股报价不可用');
+  const text=new TextDecoder('gbk').decode(await res.arrayBuffer());
+  return require('./indicators').parseQuotes(text,symbols);
+}
+
 /* ---------------- HTTP 层 ---------------- */
 
 const MIME = {
@@ -414,7 +461,7 @@ function serveStatic(res, pathname) {
 // The packaged UI is immutable. Load it once and serve only known assets.
 const assets = new Map();
 if (desktop) {
-  for (const file of ['index.html', 'styles.css', 'app.js']) {
+  for (const file of ['index.html', 'styles.css', 'app.js', 'menu.js', 'money.css', 'desk.html', 'desk.js', 'regime.js']) {
     assets.set('/' + file, fs.readFileSync(path.join(PUBLIC_DIR, file)));
   }
   // A closed launcher pipe also stops the server if Windows terminates the tray app.
@@ -435,6 +482,65 @@ const server = http.createServer(async (req, res) => {
     // 盘中/休市用不同缓存键，状态切换时不会读到上一状态的旧缓存
     const phase = m.trading ? 'live' : 'closed';
     const force = u.searchParams.get('force') === '1';
+    if(p==='/api/active'||p==='/api/shdaily'){
+      const now=beijingNow(),day=now.slice(0,10);
+      const cutoff=now.slice(11,16)>='15:05'?day:new Date(Date.parse(day)-86400000).toISOString().slice(0,10);
+      if(p==='/api/active'){
+        const result=await require('./active').active(desktop?process.env.MONEY_HOME:null,cutoff);
+        return sendJson(res,200,{...result,cutoff});
+      }
+      const {normalize}=require('./public/regime');
+      let rows;
+      try{
+        const json=await getJson('https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh000001,day,,,251,qfq');
+        rows=normalize(json.data.sh000001.day,cutoff);
+        if(rows.length<2)throw Error('日线不足');
+      }catch{
+        const json=await getJson('https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=1.000001&klt=101&fqt=0&lmt=251&end=20500101&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56');
+        rows=normalize(json.data.klines.map(r=>r.split(',')),cutoff);
+      }
+      return sendJson(res,200,{rows,cutoff});
+    }
+    if(p==='/api/opening'){
+      const symbol=u.searchParams.get('symbol'),date=u.searchParams.get('date');
+      if(!/^(sh60|sh68|sz00|sz30)\d{4}$/.test(symbol)||!/^\d{8}$/.test(date))
+        return sendJson(res,400,{error:'代码或交易日格式错误'});
+      const json=await getJson('https://ifzq.gtimg.cn/appstock/app/kline/mkline?param='+symbol+',m5,,55');
+      const data=require('./indicators').opening(json.data?.[symbol]?.m5,date);
+      return sendJson(res,200,{date,symbol,data});
+    }
+    if(p==='/api/watch'){
+      const symbols=[...new Set((u.searchParams.get('symbols')||'').split(','))];
+      if(symbols.length>30||symbols.some(s=>!/^(sh60|sh68|sz00|sz30)\d{4}$/.test(s)))
+        return sendJson(res,400,{error:'限 1 至 30 个沪深 A 股代码'});
+      const rows=await snapshots(symbols);
+      if(!rows.length)throw Error('个股报价缺失或状态无法确认');
+      return sendJson(res,200,{rows,market:m});
+    }
+    if (p === '/api/pool') {
+      const page = Number(u.searchParams.get('page'));
+      if (!Number.isInteger(page)||page<1||page>100) return sendJson(res,400,{error:'页码无效'});
+      const hot = u.searchParams.get('hot')==='1';
+      const list = await getJson('https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/Market_Center.getHQNodeData?page='+page+'&num=80&sort='+(hot?'amount&asc=0':'symbol&asc=1')+'&node=hs_a');
+      if (!Array.isArray(list)||!list.length) throw Error('目录不可用');
+      const codes = list.map(a=>a.symbol).filter(s=>/^(sh60|sh68|sz00|sz30)\d{4}$/.test(s));
+      return sendJson(res,200,{codes,end:list.length<80});
+    }
+    if (p === '/api/study') {
+      const symbol=u.searchParams.get('symbol');
+      if (!/^(sh60|sh68|sz00|sz30)\d{4}$/.test(symbol)) return sendJson(res,400,{error:'仅支持沪深 A 股'});
+      const time=beijingNow(),today=time.slice(0,10);
+      const cutoff=time.slice(11,16)>='15:05'?today:new Date(Date.parse(today)-86400000).toISOString().slice(0,10);
+      const key='daily:'+symbol;
+      const hit=cache.get(key);
+      if (hit&&hit.expires>Date.now()&&hit.data.cutoff===cutoff) return sendJson(res,200,hit.data);
+      const {name,source,raw}=await fetchDaily(symbol);
+      const bars=require('./indicators').analyze(raw,cutoff);
+      const data={symbol,name,bars,cutoff,source,study:require('./indicators').study(bars)};
+      if (!hit&&cache.size>450) cache.delete([...cache.keys()].find(k=>k.startsWith('daily:')));
+      cache.set(key,{data,expires:Date.now()+300000});
+      return sendJson(res,200,data);
+    }
     if (p === '/api/indices') {
       // 盘中 0.9s < 前端 1s；休市 60s < 前端 120s；force=1 由 withCache 跳过缓存
       const ttl = m.trading ? 900 : 60000;

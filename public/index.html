@@ -5,26 +5,27 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>全市场指数与行业板块资金监控台</title>
 <link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/money.css">
 </head>
-<body>
+<body class="market"><script src="/menu.js"></script>
 <div class="app">
 
   <!-- ===== 上部分：约占页面 1/4，三大指数 ===== -->
   <section class="top-zone">
     <header class="topbar">
       <div class="brand">
-        <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="#0071e3"/><path d="M5 20L11 13L15 17L24 8M18 8H24V14" fill="none" stroke="white" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>
-        <h1>市场资金监控</h1>
-        <span class="brand-sub">全市场指数与板块</span>
+        <h1>市场概览</h1>
       </div>
       <div class="market-status" id="market-status">正在连接数据源…</div>
       <div class="top-actions">
         <span class="refresh-toast" id="refresh-toast" role="status" aria-live="polite"></span>
+        <button id="dailyToggle" class="btn">双日 K</button>
         <span class="clock" id="clock">--:--:--</span>
         <button class="btn" id="refresh" type="button">刷新数据</button>
       </div>
     </header>
 
+    <section id="pair" hidden></section>
     <div class="indices">
       <article class="idx-card" data-key="sh">
         <div class="idx-head"><span class="idx-name">上证指数</span><span class="idx-code">000001.SH</span><span class="idx-time">--</span></div>
@@ -52,7 +53,7 @@
   </section>
 
   <!-- ===== 中间最大部分：10 个行业排序榜 ===== -->
-  <main class="mid-zone">
+  <main class="mid-zone" id="ranking">
     <div class="switch-bar">
       <div class="switch-group">
         <span class="switch-label">板块排名</span>
@@ -83,7 +84,7 @@
   </main>
 
   <!-- ===== 底部：今日盘口资金前十环图与口径说明 ===== -->
-  <footer class="bottom-zone">
+  <footer class="bottom-zone" id="flow">
     <div class="sum-block">
       <div class="donut-wrap">
         <div class="donut" id="donut-in"></div>
@@ -115,6 +116,7 @@
 
 <div class="tooltip" id="tooltip"></div>
 <script src="/app.js"></script>
+<script src="/regime.js"></script>
 </body>
 </html>
 

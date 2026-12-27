@@ -7,12 +7,12 @@
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 
-const UP = '#d8434b';
-const DOWN = '#159361';
-const BLUE = '#4a7fd0';
-const AVG = '#d6a441';
-const REDS = ['#d8434b', '#e0666d', '#e88a90', '#f0a9ad', '#f3c0c2', '#cf5b7d', '#dd84a1', '#e9a8bd', '#c97070', '#e2a0a0'];
-const BLUES = ['#4a7fd0', '#6a94dd', '#89ACEA', '#a6c1ef', '#bfd3f5', '#5f7fc0', '#7d9fd8', '#9db9e6', '#6a8bbc', '#afc7ee'];
+const UP = '#cf2739';
+const DOWN = '#008452';
+const AVG = '#808084';
+const direction = delta => delta > 0 ? UP : delta < 0 ? DOWN : '#777777';
+const REDS = ['#cc293c','#eb6770','#b91c32','#f69799','#db4351','#f4acaa','#b64143','#ec7c7e','#e85365','#a52a35'];
+const GREENS = ['#008452','#40af86','#006946','#82c8af','#239369','#a8d9c3','#237956','#49b788','#67bf99','#136346'];
 
 const state = {
   indices: null,
@@ -132,7 +132,7 @@ function drawTrend(card) {
   dev = dev * 1.15 || pre * 0.005;
   const yTop = pre + dev, yBot = pre - dev;
   const yOf = v => padT + (yTop - v) / (yTop - yBot) * priceH;
-  const color = (q.changePct || 0) >= 0 ? UP : DOWN;
+  const color = direction(pts.at(-1).price-pre);
 
   // 水平网格 + 左价格轴 / 右涨跌幅轴（5 档，中档为昨收 0% 基准）
   ctx.lineWidth = 1;
@@ -140,7 +140,7 @@ function drawTrend(card) {
   for (let i = 0; i <= 4; i++) {
     const y = padT + i * priceH / 4;
     const isBase = i === 2;
-    ctx.strokeStyle = isBase ? '#c9b98f' : '#ece5d7';
+    ctx.strokeStyle = isBase ? '#bcbcbc' : '#ececec';
     ctx.setLineDash(isBase ? [4, 3] : []);
     ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + plotW, y); ctx.stroke();
     const pv = yTop - i * (yTop - yBot) / 4;
@@ -156,18 +156,19 @@ function drawTrend(card) {
   // 垂直网格（全天 4 等分）
   for (let i = 0; i <= 4; i++) {
     const x = padL + i * plotW / 4;
-    ctx.strokeStyle = '#f1ece1';
+    ctx.strokeStyle = '#eee';
     ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, volTop + volH); ctx.stroke();
   }
 
   // 价格面积 + 价格线
   const grad = ctx.createLinearGradient(0, padT, 0, padT + priceH);
-  grad.addColorStop(0, hexA(color, 0.18));
-  grad.addColorStop(1, hexA(color, 0.01));
+  grad.addColorStop(0, hexA(UP, 0.18));
+  grad.addColorStop(.5, 'rgba(255,255,255,0)');
+  grad.addColorStop(1, hexA(DOWN, 0.18));
   ctx.beginPath();
-  ctx.moveTo(xOf(0), padT + priceH);
+  ctx.moveTo(xOf(0), yOf(pre));
   pts.forEach((p, i) => ctx.lineTo(xOf(i), yOf(p.price)));
-  ctx.lineTo(xOf(pts.length - 1), padT + priceH);
+  ctx.lineTo(xOf(pts.length - 1), yOf(pre));
   ctx.closePath();
   ctx.fillStyle = grad;
   ctx.fill();
@@ -177,7 +178,11 @@ function drawTrend(card) {
     const x = xOf(i), y = yOf(p.price);
     if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
   });
-  ctx.strokeStyle = color;
+  const ink=ctx.createLinearGradient(0,padT,0,padT+priceH);
+  ink.addColorStop(.495,UP);
+  ink.addColorStop(.5,'#777777');
+  ink.addColorStop(.505,DOWN);
+  ctx.strokeStyle=ink;
   ctx.lineWidth = 1.6;
   ctx.lineJoin = 'round';
   ctx.stroke();
@@ -201,13 +206,13 @@ function drawTrend(card) {
 
   // 独立成交量区：分隔线 + 每分钟量柱（红涨绿跌）+ 峰值刻度
   const maxV = Math.max(1, ...pts.map(p => p.volume || 0));
-  ctx.strokeStyle = '#e5ddcc';
+  ctx.strokeStyle = '#ddd';
   ctx.beginPath(); ctx.moveTo(padL, volTop - 2); ctx.lineTo(padL + plotW, volTop - 2); ctx.stroke();
   const bw = Math.max(1, Math.min(4, plotW / Math.max(1, totalMinutes) * 0.7));
   pts.forEach((p, i) => {
     const bh = Math.min(volH, (p.volume || 0) / maxV * volH);
-    const rising = i === 0 ? p.price >= pre : p.price >= pts[i - 1].price;
-    ctx.fillStyle = hexA(rising ? UP : DOWN, 0.58);
+    const delta=p.price-(i===0?pre:pts[i-1].price);
+    ctx.fillStyle = hexA(direction(delta), 0.68);
     ctx.fillRect(xOf(i) - bw / 2, volTop + volH - bh, bw, bh);
   });
   ctx.font = '9px "Segoe UI", sans-serif';
@@ -237,7 +242,7 @@ function drawTrend(card) {
     ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, volTop + volH); ctx.stroke();
     ctx.setLineDash([]);
     ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2);
-    ctx.fillStyle = color; ctx.fill();
+    ctx.fillStyle = direction(p.price-pre); ctx.fill();
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
     const cp = (p.price - pre) / pre * 100;
     tip.innerHTML = `<b>${esc(p.time)}${p.live ? ' · 实时' : ''}</b> 价 ${fmtNum(p.price, 2)} · ${signed(cp, 2)}%<br>分时量 ${fmtNum(p.volume / 1e4, 0)}万手` +
@@ -285,6 +290,7 @@ function renderIndexCard(cfg) {
     card.querySelector('.idx-price').textContent = fmtNum(q.last, 2);
     const chg = card.querySelector('.idx-chg');
     chg.innerHTML = `<span>${signed(q.change, 2)}</span><span>${pct(q.changePct)}</span>`;
+    card.querySelector('.idx-price').className='idx-price '+cls(q.changePct);
     chg.className = 'idx-chg ' + cls(q.changePct);
     card.querySelector('.idx-extra').textContent =
       `成交额 ${money(q.amount)} · 最高 ${fmtNum(q.high, 2)} · 最低 ${fmtNum(q.low, 2)}`;
@@ -292,6 +298,8 @@ function renderIndexCard(cfg) {
       (t.date || '—') + ' · ' + (q.quoteTime || '—').slice(11, 19) + (t.isLive ? ' · 实时' : '');
     card.querySelector('.idx-axis').innerHTML = cfg.axis.map(x => `<span>${esc(x)}</span>`).join('');
   } else {
+    card.querySelector('.idx-price').className='idx-price';
+    card.querySelector('.idx-chg').className='idx-chg';
     card.querySelector('.idx-price').textContent = '—';
     card.querySelector('.idx-chg').textContent = '数据源暂不可用';
     card.querySelector('.idx-extra').textContent = esc(cfg.error || '');
@@ -356,7 +364,7 @@ function renderRanks() {
     state.rowItems.set(x.code, x);
     const flowRed = (x.mainNet || 0) >= 0;
     const width = Math.max(2, Math.abs(x.mainNet || 0) / maxFlow * 100);
-    const scoreCls = x.score >= 0 ? 'up' : 'down';
+    const scoreCls = cls(x.score);
     const impact = sectorImpact(x);
     return `<div class="rank-row ${x.score >= 0 ? 'row-up' : 'row-down'}" data-code="${esc(x.code)}">
       <span class="rank-no ${x.score >= 0 ? 'red' : 'blue'}">${i + 1}</span>
@@ -366,7 +374,7 @@ function renderRanks() {
       <span class="rk-score ${scoreCls}">${yi(x.score, true)}<small>亿元</small></span>
       <span class="rk-impact ${cls(impact)}">${signed(impact, 3)}</span>
       <span class="rk-line"><span class="line-track"><span class="line ${flowRed ? 'red' : 'blue'}" style="width:${width.toFixed(2)}%"></span></span></span>
-      <span class="rk-flow ${flowRed ? 'up' : 'blue'}">${yi(x.mainNet, true)}亿</span>
+      <span class="rk-flow ${cls(x.mainNet)}">${yi(x.mainNet, true)}亿</span>
     </div>`;
   }).join('');
 }
@@ -411,7 +419,7 @@ function drawDonut(el, segments, palette, pop) {
   const cx = 56, cy = 56;
   let acc = 0;
   let html = '<svg viewBox="0 0 112 112" width="112" height="112" aria-hidden="true">';
-  html += `<circle cx="${cx}" cy="${cy}" r="${DONUT_R}" fill="none" stroke="#f1ece0" stroke-width="${DONUT_W}" pointer-events="none"/>`;
+  html += `<circle cx="${cx}" cy="${cy}" r="${DONUT_R}" fill="none" stroke="#eee" stroke-width="${DONUT_W}" pointer-events="none"/>`;
   segments.slice(0, 10).forEach((s, i) => {
     const len = Math.max(0, s.value) / total * DONUT_C;
     html += `<circle class="donut-seg" cx="${cx}" cy="${cy}" r="${DONUT_R}" fill="none" ` +
@@ -421,7 +429,7 @@ function drawDonut(el, segments, palette, pop) {
       `transform="rotate(-90 ${cx} ${cy})"></circle>`;
     acc += len;
   });
-  html += `<circle cx="${cx}" cy="${cy}" r="3" fill="#c9a55c" pointer-events="none"/></svg>`;
+  html += `<circle cx="${cx}" cy="${cy}" r="3" fill="#666" pointer-events="none"/></svg>`;
   el.innerHTML = html;
   el._active = null;
 
@@ -469,7 +477,7 @@ function renderSummary(d) {
   const net = inSum - outSum;
 
   drawDonut($('#donut-in'), inflow.map(x => ({ name: x.name, value: x.mainNet })), REDS, $('#donut-in-pop'));
-  drawDonut($('#donut-out'), outflow.map(x => ({ name: x.name, value: Math.abs(x.mainNet) })), BLUES, $('#donut-out-pop'));
+  drawDonut($('#donut-out'), outflow.map(x => ({ name: x.name, value: Math.abs(x.mainNet) })), GREENS, $('#donut-out-pop'));
   $('#donut-in-center').textContent = '流入前十';
   $('#donut-out-center').textContent = '流出前十';
   $('#sum-in-value').textContent = yi(inSum, true) + ' 亿';
@@ -571,14 +579,14 @@ function bindRankEvents() {
       `<span>涨跌幅</span><b class="${cls(x.changePct)}">${pct(x.changePct)}</b>` +
       `<span>流通总市值</span><b>${money(x.floatCap)}</b>` +
       `<span>总市值</span><b>${money(x.marketCap)}</b>` +
-      `<span>排序指标</span><b>${yi(x.score, true)} 亿</b>` +
-      `<span>冲击度（排序指标 ÷ 成交额）</span><b>${signed(sectorImpact(x), 3)}</b>` +
-      `<span>主力净额</span><b class="${x.mainNet >= 0 ? 'up' : 'blue'}">${yi(x.mainNet, true)} 亿</b>` +
-      `<span>主力净占比</span><b>${pct(x.mainPct)}</b>` +
-      `<span>超大单净额</span><b>${yi(x.superNet, true)} 亿</b>` +
-      `<span>大单净额</span><b>${yi(x.bigNet, true)} 亿</b>` +
-      `<span>中单净额</span><b>${yi(x.midNet, true)} 亿</b>` +
-      `<span>小单净额</span><b>${yi(x.smallNet, true)} 亿</b>` +
+      `<span>排序指标</span><b class="${cls(x.score)}">${yi(x.score, true)} 亿</b>` +
+      `<span>冲击度（排序指标 ÷ 成交额）</span><b class="${cls(sectorImpact(x))}">${signed(sectorImpact(x), 3)}</b>` +
+      `<span>主力净额</span><b class="${cls(x.mainNet)}">${yi(x.mainNet, true)} 亿</b>` +
+      `<span>主力净占比</span><b class="${cls(x.mainPct)}">${pct(x.mainPct)}</b>` +
+      `<span>超大单净额</span><b class="${cls(x.superNet)}">${yi(x.superNet, true)} 亿</b>` +
+      `<span>大单净额</span><b class="${cls(x.bigNet)}">${yi(x.bigNet, true)} 亿</b>` +
+      `<span>中单净额</span><b class="${cls(x.midNet)}">${yi(x.midNet, true)} 亿</b>` +
+      `<span>小单净额</span><b class="${cls(x.smallNet)}">${yi(x.smallNet, true)} 亿</b>` +
       `<span>成交额</span><b>${money(x.amount)}</b>` +
       `<span>换手率</span><b>${pct(x.turnoverRate)}</b>` +
       `</div>` +

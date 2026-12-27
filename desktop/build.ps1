@@ -9,7 +9,7 @@ try {
   if ($LASTEXITCODE) { throw 'Invalid server.js' }
   $zip = [IO.Compression.ZipFile]::Open($archive,'Create')
   try {
-    foreach ($name in 'node.exe','LICENSE','server.js','public/index.html','public/styles.css','public/app.js') {
+    foreach ($name in 'node.exe','LICENSE','server.js','public/index.html','public/styles.css','public/app.js','indicators.js','public/menu.js','public/money.css','public/desk.html','public/desk.js','public/regime.js','active.js') {
       $src = if ($name -in 'node.exe','LICENSE') { $NodeDir } else { $project }
       [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,(Join-Path $src $name),$name)
     }

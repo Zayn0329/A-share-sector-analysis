@@ -1,4 +1,7 @@
 node_modules/
+Money.amv
+0AMV日线.csv
+day.vdat
 *.log
 .DS_Store
 Thumbs.db

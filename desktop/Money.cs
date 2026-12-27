@@ -7,12 +7,12 @@ using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
 [assembly: AssemblyTitle("Money 资金监控台")]
-[assembly: AssemblyVersion("1.1.2.0")]
+[assembly: AssemblyVersion("1.1.3.0")]
 
 class Money {
     static string url;
-    static void Open() {
-        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+    static void Open(string suffix = "") {
+        try { Process.Start(new ProcessStartInfo(url + suffix) { UseShellExecute = true }); }
         catch { MessageBox.Show("请在浏览器打开 " + url, "Money"); }
     }
 
@@ -36,6 +36,7 @@ class Money {
                         RedirectStandardInput = true, RedirectStandardOutput = true
                     };
                     info.EnvironmentVariables.Remove("NODE_OPTIONS");
+                    info.EnvironmentVariables["MONEY_HOME"] = AppDomain.CurrentDomain.BaseDirectory;
                     child.StartInfo = info;
                     started = child.Start();
                     var line = child.StandardOutput.ReadLineAsync();
@@ -55,6 +56,7 @@ class Money {
                     using (var tray = new NotifyIcon { Text = "Money 资金监控台", Icon = icon, ContextMenuStrip = menu })
                     using (var timer = new System.Windows.Forms.Timer { Interval = 350 }) {
                         menu.Items.Add("打开资金监控台", null, delegate { Open(); });
+                        menu.Items.Add("打开副屏盯盘", null, delegate { Open("desk.html"); });
                         menu.Items.Add("退出 Money", null, delegate { Application.ExitThread(); });
                         tray.DoubleClick += delegate { Open(); };
                         tray.Visible = true;
