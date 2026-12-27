@@ -1,0 +1,55 @@
+.compare main{width:min(100%,2100px);margin:auto;padding:0 clamp(14px,2.8vw,54px) 16px}
+.compare header,.controls,.actions,.caption,.mode,.range{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.compare header,.controls,.caption{justify-content:space-between}
+.compare header{padding:clamp(14px,2.7vh,32px) 4px 18px}
+.compare h1{font-size:clamp(23px,2vw,34px);line-height:1.2;letter-spacing:-.045em;margin:0}
+.compare p,.caption{font-size:13px;color:var(--secondary);margin:6px 0 0}
+.compare main button,.actions a{border:0;background:none;color:var(--fg);font-size:13px;text-decoration:none;white-space:nowrap;padding:7px 15px;border-radius:24px}
+.compare .actions button{background:white;box-shadow:0 0 0 1px #0001}
+.compare #pair{display:block;background:white;border-radius:22px;box-shadow:0 1px 6px #00000007,0 0 0 1px #00000005;padding:18px clamp(12px,1.8vw,32px) 14px;margin:0}
+.mode{gap:24px}
+.compare .mode button{border-radius:0;padding:7px 0;color:var(--secondary);font-size:15px}
+.compare .mode button[aria-pressed=true]{box-shadow:inset 0 -2px var(--fg);color:var(--fg);font-weight:600}
+.range{background:#f3f3f5;gap:0;padding:3px;border-radius:18px}
+.range button[aria-pressed=true]{background:#fff;box-shadow:0 1px 4px #0002}
+.compare .quotes{display:grid;grid-template-columns:1fr 1fr auto;gap:14px;margin:18px 0 10px}
+.compare h2{display:flex;align-items:center;gap:8px;margin:0;font-size:15px}
+.compare h2 i{display:inline-block;width:9px;height:14px;border:1.6px solid #333;border-radius:1px}
+.compare h2 .filled{background:#333}
+.compare small,.compare .date,.compare .ohlc{font-size:12px;color:var(--secondary);font-weight:400}
+.compare .quotes b{font-size:clamp(22px,2vw,32px);letter-spacing:-.035em;font-weight:600;margin-right:12px}
+.ohlc{display:flex;gap:4px 16px;flex-wrap:wrap}
+.compare .quotes em{font-style:normal;font-weight:550}
+.compare .date{text-align:right;padding-top:2px}
+.date time{display:block;font-size:18px;letter-spacing:-.025em;color:var(--fg);font-weight:550;margin-bottom:4px}
+#notice:empty{display:none}
+.compare #overlay{display:block;width:100%;height:clamp(315px,calc(100dvh - clamp(395px,calc(346px + 2.4vw + 2.7vh),452px)),1050px);cursor:crosshair;touch-action:pan-y;user-select:none}
+.compare #overlay text{font-size:12px;fill:#626266}
+.compare .outlook{display:flex;align-items:flex-start;flex-direction:column;gap:3px;margin-left:auto;padding:0 24px;border-right:1px solid var(--edge)}
+.compare #pairDates{margin:0}
+.compare .outlook strong{font-size:17px;font-weight:600}
+.caption{font-size:12px}
+@media(max-width:960px){
+ .compare .outlook{order:3;width:100%;border:0;flex-direction:row;align-items:center;flex-wrap:wrap;gap:2px 14px;padding:0}
+}
+@media(max-width:900px){
+ .compare .quotes{grid-template-columns:1fr 1fr}
+ .compare .date{grid-column:1/-1;display:flex;align-items:center;gap:14px}
+ .date time{font-size:14px;margin:0}
+ .compare #overlay{height:46vh}
+}
+@media(max-width:590px){
+ .compare header{padding:15px 0}
+ .compare .actions button,.compare .actions a{padding:5px 10px}
+ .compare .actions a{padding-left:0}
+ .compare .quotes{column-gap:6px}
+ .compare h2{font-size:13px;gap:5px;flex-wrap:wrap}
+ .compare h2 small{width:100%}
+ .compare .quotes b{display:block;font-size:20px;line-height:1.35}
+ .compare .quotes em{font-size:12px}
+ .compare .ohlc{display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:2px;font-size:11px;white-space:nowrap}
+ .compare #overlay text{font-size:10px}
+ .compare .range button{padding:5px 10px}
+ .compare .mode{gap:15px}
+ .compare .mode button{font-size:13px}
+}

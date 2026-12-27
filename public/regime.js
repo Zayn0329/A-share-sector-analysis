@@ -34,7 +34,7 @@
   if(typeof module!=='undefined'){module.exports={normalize,fromCSV};return}
   const $=s=>document.getElementById(s);
   const container=$('pair');
-  const market=document.body.classList.contains('market');
+  const compare=document.body.classList.contains('compare');
   const up='#cf2739',down='#008452',neutral='#707075';
   const color=x=>x>0?up:x<0?down:neutral;
   const pct=x=>Number.isFinite(x)?(x>0?'+':'')+x.toFixed(2)+'%':'—';
@@ -42,9 +42,14 @@
   const stateColor=x=>x===1?up:x===0?down:neutral;
   const key='money.amv.daily';
   let span=60,amv=[],sh=[],source='',tick=0;
-  container.innerHTML='<div class="pairbar"><div><strong id="stateText">正在读取日线</strong> <span id="pairDates"></span></div><div class="lengths">'+[30,60,120].map(n=>'<button data-len="'+n+'">'+n+'日</button>').join('')+'<a href="/desk.html#amv">导入</a></div></div>'+
+  if(!compare)container.innerHTML='<div class="pairbar"><div><strong id="stateText">正在读取日线</strong> <span id="pairDates"></span></div><div class="lengths">'+[30,60,120].map(n=>'<button data-len="'+n+'">'+n+'日</button>').join('')+'<a href="/compare.html">叠加查看</a><a href="/desk.html#amv">导入</a></div></div>'+
     ['活跃市值 · 0AMV','上证指数 · 000001'].map((s,i)=>'<div class="pairpanel"><div><b>'+s+'</b> <span id="legend'+i+'"></span></div><svg id="bars'+i+'" viewBox="0 0 670 157" role="img" aria-label="'+s+'日K"></svg></div>').join('');
-  const box=()=>JSON.parse(localStorage.getItem(key)||'null');
+  function box(){
+    try{
+      const rows=JSON.parse(localStorage.getItem(key)||'null');
+      return Array.isArray(rows)&&rows.length&&rows.every(b=>/^\d{4}-\d\d-\d\d$/.test(b?.date)&&[b.o,b.c,b.h,b.l].every(n=>Number.isFinite(n)&&n>0))?rows:null;
+    }catch{return null}
+  }
   function render(){
     if(container.hidden)return;
     const local=box();
@@ -57,6 +62,10 @@
     $('stateText').textContent=old?(later?'活跃市值待更新':'上证日线待核验'):a?'次日 · '+wording(a.next):'等待活跃市值';
     $('stateText').style.color=valid?stateColor(a.next):neutral;
     $('pairDates').textContent=a?a.date+' 收盘　'+label+(a.trigger?'　最近切换 '+a.trigger:''):'可在副屏导入 0AMV 日线 CSV';
+    if(compare){
+      window.drawComparison({sh,active,span,source:label});
+      return;
+    }
     if($('rate')){
       $('rate').style.color=color(a?.rate);
       $('rate').textContent=a?pct(a.rate):'未接入';
@@ -101,37 +110,36 @@
     });
     legend(null);
   }
-  function show(){
-    if(market){
-      const on=location.hash==='#daily';
-      container.hidden=!on;
-      document.querySelector('.indices').hidden=on;
-      $('index-note').hidden=on;
-      $('dailyToggle').textContent=on?'切换分时':'双日 K';
-      if(on)load();else window.dispatchEvent(new Event('resize'));
-    }
-  }
   async function load(){
     const id=++tick;
+    if(compare){$('refresh').disabled=true;$('refresh').textContent='刷新中…'}
     const get=async name=>{
       const r=await fetch('/api/'+name,{signal:AbortSignal.timeout(19000)});
       if(!r.ok)throw Error('暂不可用');
       return r.json();
     };
     const results=await Promise.allSettled([
-      get('active').then(d=>{if(id===tick){amv=d.rows;source=d.source;render()}}),
-      get('shdaily').then(d=>{if(id===tick){sh=d.rows;render()}})
+      get('active'),get('shdaily')
     ]);
     if(id===tick){
-      if(results[0].status==='rejected'){amv=[];source='读取失败'}
-      if(results[1].status==='rejected')sh=[];
+      amv=results[0].value?.rows||[];
+      source=results[0].value?.source||'读取失败';
+      sh=results[1].value?.rows||[];
+      if(compare){$('refresh').disabled=false;$('refresh').textContent='刷新'}
       render();
     }
   }
   container.addEventListener('click',e=>{if(e.target.dataset.len){span=+e.target.dataset.len;render()}});
-  if(market){
-    $('dailyToggle').onclick=()=>{location.hash=container.hidden?'daily':'indices'};
-    show();window.addEventListener('hashchange',show);
+  if(compare){
+    function setRange(){
+      const n=Number(location.hash.slice(1));
+      if([30,60,120].includes(n))span=n;
+      render();
+    }
+    window.addEventListener('hashchange',setRange);
+    const n=Number(location.hash.slice(1));
+    if([30,60,120].includes(n))span=n;
+    load();
   }else{
     $('csv').onchange=async e=>{
       const file=e.target.files[0];if(!file)return;

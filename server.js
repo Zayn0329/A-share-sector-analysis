@@ -461,7 +461,7 @@ function serveStatic(res, pathname) {
 // The packaged UI is immutable. Load it once and serve only known assets.
 const assets = new Map();
 if (desktop) {
-  for (const file of ['index.html', 'styles.css', 'app.js', 'menu.js', 'money.css', 'desk.html', 'desk.js', 'regime.js']) {
+  for (const file of ['index.html', 'styles.css', 'app.js', 'menu.js', 'money.css', 'desk.html', 'desk.js', 'regime.js', 'compare.html', 'compare.css', 'compare.js']) {
     assets.set('/' + file, fs.readFileSync(path.join(PUBLIC_DIR, file)));
   }
   // A closed launcher pipe also stops the server if Windows terminates the tray app.

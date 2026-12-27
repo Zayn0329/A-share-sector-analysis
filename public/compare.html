@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>上证指数与活跃市值 · Money</title>
+<link rel="stylesheet" href="/money.css">
+<link rel="stylesheet" href="/compare.css">
+</head>
+<body class="compare">
+<script src="/menu.js"></script>
+<main>
+  <header>
+    <div><h1>上证指数与活跃市值</h1><p id="period">正在读取日 K</p></div>
+    <div class="outlook"><strong id="stateText" role="status">正在读取日线</strong><span id="pairDates"></span></div>
+    <div class="actions"><a href="/desk.html#amv">导入 0AMV</a><button id="refresh">刷新</button></div>
+  </header>
+  <section id="pair" aria-label="日 K 叠加">
+    <div class="controls">
+      <div class="mode" role="group" aria-label="纵轴显示方式">
+        <button id="prices" aria-pressed="true">双轴叠加</button>
+        <button id="returns" aria-pressed="false">同基准涨幅</button>
+      </div>
+      <div class="range" role="group" aria-label="交易日数">
+        <button data-len="30">30 日</button><button data-len="60" aria-pressed="true">60 日</button><button data-len="120">120 日</button>
+      </div>
+    </div>
+    <div class="quotes">
+      <div><h2><i></i>上证指数 <small id="shAxis">空心 · 左轴</small></h2><div id="shQuote">—</div></div>
+      <div><h2><i class="filled"></i>活跃市值 <small id="amvAxis">实心 · 右轴</small></h2><div id="amvQuote">—</div></div>
+      <div class="date"><time id="readDate"></time><div id="dayState"></div></div>
+    </div>
+    <p id="notice" role="status"></p>
+    <svg id="overlay" tabindex="0" role="img" aria-label="上证与活跃市值日 K 叠加，左右方向键逐日查看，Esc 返回末日"></svg>
+    <div class="caption"><span id="scaleNote"></span><span>红涨绿跌 · 圆点标记收盘切换，底色表示当日区间</span></div>
+  </section>
+</main>
+<script src="/compare.js"></script>
+<script src="/regime.js"></script>
+</body>
+</html>

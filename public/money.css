@@ -8,16 +8,15 @@ button:active{transform:scale(.97)}
 :focus-visible,button:focus-visible{outline:2px solid #555;outline-offset:2px}
 .money-nav{height:var(--nav);position:sticky;top:0;z-index:1000;color:var(--fg);background:var(--glass);isolation:isolate;-webkit-tap-highlight-color:transparent}
 .money-nav:before{content:"";position:absolute;inset:0;backdrop-filter:blur(26px);z-index:-1}
-.money-inner{max-width:1140px;height:100%;margin:auto;display:flex;align-items:center;justify-content:space-between;padding:0 28px;gap:16px}
+.money-inner{height:100%;display:flex;align-items:center;justify-content:center;padding:0 16px;gap:clamp(32px,5vw,112px)}
 .money-nav a,.money-nav .nav-tools button{display:flex;align-items:center;gap:8px;background:transparent;border:none;color:inherit;font-size:13px;font-weight:400;text-decoration:none;white-space:nowrap;padding:0;cursor:pointer;transform:none}
-.money-nav .wordmark{font-size:18px;letter-spacing:-.035em;font-weight:630}
+.money-nav .wordmark{position:absolute;left:16px;font-size:18px;letter-spacing:-.035em;font-weight:630}
 .money-nav svg{background:none;width:auto;flex:none}
 .nav-item,.nav-tools{height:100%;display:flex;align-items:center}
 .money-nav .nav-item>a{height:100%;padding-inline:4px}
-.nav-tools{gap:18px;justify-content:flex-end;min-width:227px}
+.nav-tools{position:absolute;right:16px;gap:18px;justify-content:flex-end}
 .nav-tools button,.nav-tools a{height:100%;min-width:24px;justify-content:center}
-.nav-tools #dailyToggle{width:56px}
-.nav-tools .clock{padding-left:18px;border-left:1px solid #d9d9dc}
+.nav-tools .clock{color:var(--secondary)}
 .nav-tools #refresh:disabled{opacity:.5;cursor:wait}
 .money-nav :focus-visible{outline-offset:-1px}
 .fly,.veil{position:fixed;top:var(--nav);left:0;right:0;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s,visibility 0s .2s}
@@ -51,7 +50,7 @@ button:active{transform:scale(.97)}
  .market .idx-price{font-size:20px}
  .market .idx-chg{font-size:11px;gap:4px}
 }
-@media(max-width:900px){.nav-tools{min-width:0;gap:12px}.nav-tools .clock{display:none}.money-inner{padding:0 16px}}
+@media(max-width:990px){.nav-tools{gap:12px}.nav-tools .clock{display:none}.money-inner{gap:24px}}
 .market .app{height:calc(100dvh - var(--nav));grid-template-rows:max(226px,27vh) minmax(0,1fr) max(148px,17vh)}
 .market .rank-row:nth-child(-n+3) .rank-no{background:#222;color:white}
 .market .line.red,.market .sw.red{background:var(--up)}
@@ -128,8 +127,8 @@ button:active{transform:scale(.97)}
 }
 @media(max-width:1150px){.workspace{grid-template-columns:1fr}.desk .quotes{max-height:40vh}}
 @media(max-width:760px){
- .money-inner{padding:0 10px;gap:6px}.money-nav .wordmark{font-size:0;gap:0}
- .money-nav .nav-item>a{font-size:12px;padding-inline:0}.nav-tools{gap:8px}.nav-tools #dailyToggle,.nav-tools a{display:none}
+ .money-inner{padding:0 10px;gap:5px;justify-content:space-between}.money-nav .wordmark{font-size:0;gap:0;position:static}.nav-tools{position:static}
+ .money-nav .nav-item>a{font-size:12px;padding-inline:0}.nav-tools{gap:8px}
  .fly>div{grid-template-columns:1fr 1fr;gap:20px}.fly>div>div:first-child{grid-column:span 2}
  .market .app{grid-template-rows:250px auto auto}
  .metrics{grid-template-columns:1fr 1fr;row-gap:17px}
@@ -154,7 +153,7 @@ button:active{transform:scale(.97)}
 
 
 
-@media(max-width:370px){.money-nav .wordmark{display:none}.money-inner{padding-inline:6px;gap:4px}}
+@media(max-width:374px){.money-inner{padding-inline:5px;gap:3px}.money-nav .nav-item>a{font-size:11px}.nav-tools{gap:2px}}
 
 
 
@@ -166,7 +165,6 @@ body, .desk, .market, .money-nav, button, select, input {
 }
 .desk h1{font-weight:630;letter-spacing:-.035em}
 h2,.desk h2,.metrics b,.market .idx-price{font-weight:600}
-.market .indices[hidden],#pair[hidden],.market #index-note[hidden]{display:none}
 #pair{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;padding:10px 19px 6px;margin-bottom:14px}
 .pairbar{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap;margin-bottom:4px}
 .pairbar strong{font-size:17px;font-weight:620}
@@ -179,9 +177,6 @@ h2,.desk h2,.metrics b,.market .idx-price{font-weight:600}
 .pairpanel>div{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:2px;font-size:14px}
 .pairpanel>div span{font-weight:550}
 .pairpanel svg{width:100%;display:block;font-size:12px;fill:#666;cursor:crosshair}
-.market #pair{margin:10px 16px 0;padding:6px 18px 3px;background:white;border-radius:16px;min-height:0;flex:1}
-.market #pair svg{height:clamp(102px,calc(27vh - 84px),245px)}
-.market .app:has(#pair:not([hidden])){grid-template-rows:max(235px,27vh) minmax(0,1fr) max(148px,17vh)}
 .desk #pair svg{max-height:clamp(126px,17vh,225px)}
 @media(min-width:1151px){
  .desk:has(#pair) .quotes{max-height:max(212px,calc(79vh - 458px))}
@@ -189,15 +184,9 @@ h2,.desk h2,.metrics b,.market .idx-price{font-weight:600}
  .desk:has(#pair) #spark{min-height:0}
  .desk:has(#pair) .workspace article{padding:14px 18px}
 }
-@media(max-width:1050px),(max-height:759px){
- .market .app:has(#pair:not([hidden])){height:auto;grid-template-rows:auto auto auto}
- html:has(.market #pair:not([hidden])),.market:has(#pair:not([hidden])){overflow:auto}
-}
 @media(max-width:740px){
  .market .app{grid-template-rows:auto auto auto}
  #pair{grid-template-columns:1fr;row-gap:8px;padding:10px}
  #pairDates{display:block;margin:3px 0}
- .market #pair svg{height:auto}
- .market #pair{margin:6px 8px;padding:12px}
  .pairpanel>div{font-size:12px}
 }

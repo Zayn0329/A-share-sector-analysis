@@ -3,32 +3,36 @@
 (()=>{
   const groups=[
     ['市场概览','/',[
-      ['指数行情',['三大指数','/#indices'],['上证与活跃市值','/#daily']],
+      ['指数行情',['三大指数','/#indices'],['上证与活跃市值','/compare.html']],
       ['市场资金',['板块排名','/#ranking'],['资金流向','/#flow']],
       ['观察工具',['副屏盯盘','/desk.html']]
     ]],
     ['板块资金','/#ranking',[
       ['板块排名',['行业板块','/#industry'],['概念板块','/#concept'],['地域板块','/#region']],
       ['资金动向',['涨幅最大','/#up'],['跌幅最大','/#down'],['净流入与净流出','/#flow']],
-      ['指数对照',['市场分时','/#indices'],['双日 K','/#daily']]
+      ['指数对照',['市场分时','/#indices'],['日 K 叠加','/compare.html']]
+    ]],
+    ['市值对照','/compare.html',[
+      ['日 K 叠加',['上证与活跃市值','/compare.html'],['同基准涨幅','/compare.html#return']],
+      ['观察周期',['近 30 日','/compare.html#30'],['近 60 日','/compare.html#60'],['近 120 日','/compare.html#120']],
+      ['数据与窗口',['导入活跃市值','/desk.html#amv'],['新窗口打开','/compare.html',true]]
     ]],
     ['副屏盯盘','/desk.html',[
       ['我的副屏',['自选观察','/desk.html'],['量价结构','/desk.html#structure'],['新窗口打开','/desk.html',true]],
       ['管理',['管理自选','/desk.html#manage'],['导入活跃市值','/desk.html#amv']],
-      ['市场对照',['上证与活跃市值','/#daily'],['板块排名','/#ranking']]
+      ['市场对照',['上证与活跃市值','/compare.html'],['板块排名','/#ranking']]
     ]],
   ];
   const nav=document.createElement('nav');
   nav.className='money-nav';
   nav.setAttribute('aria-label','主导航');
   const link=([label,url,blank])=>'<a href="'+url+'"'+(blank?' target="_blank" rel="noopener"':'')+'>'+label+'</a>';
-  nav.innerHTML='<div class="money-inner"><a class="wordmark" aria-label="Money 首页" href="/"><svg width="24" height="24" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="currentColor"/><path d="M5 19V9l6 8 5-9v11l7-10" stroke="white" fill="none" stroke-linejoin="round" stroke-width="2"/></svg>Money</a>'+
+  nav.innerHTML='<div class="money-inner"><a class="wordmark" aria-label="Money 首页" href="/"><svg width="24" height="24" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="currentColor"/><path d="M5 19 L9 8 L17 22 L23 5" stroke="white" fill="none" stroke-linejoin="round" stroke-width="2.35" stroke-linecap="round"/></svg>Money</a>'+
     groups.map(([name,url,columns],i)=>'<div class="nav-item"><a href="'+url+'" aria-controls="panel'+i+'" aria-expanded="false">'+name+'</a><div inert class="fly" id="panel'+i+'"><div>'+
       columns.map(([sub,...links])=>'<div><small>'+sub+'</small>'+links.map(link).join('')+'</div>').join('')+'</div></div></div>').join('')+
     '<div class="nav-tools"><button class="expand" aria-label="全屏切换" title="全屏切换"><svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.6" fill="none"><path d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5"/></svg></button></div></div><div class="veil"></div>';
   const tools=document.querySelector('#market-tools');
   if(tools)nav.querySelector('.nav-tools').prepend(tools.content);
-  else nav.querySelector('.nav-tools').insertAdjacentHTML('afterbegin','<a href="/#daily">双日 K</a>');
   document.body.prepend(nav);
   const items=[...nav.querySelectorAll('.nav-item')];
   let pending;
@@ -84,6 +88,7 @@
   };
   function jump(){
     const target=location.hash.slice(1);
+    if(target==='daily'&&document.body.classList.contains('market')){location.replace('/compare.html');return}
     const sector=['industry','concept','region','ranking','flow','up','down'].includes(target);
     items.forEach((node,i)=>{
       const current=location.pathname===new URL(node.firstElementChild.href).pathname&&(i>1||sector===(i===1));
@@ -101,6 +106,10 @@
     if(!a||e.defaultPrevented)return;
     show();
     if(a.hash&&a.href===location.href)window.dispatchEvent(new Event('hashchange'));
+    if(location.pathname==='/compare.html'&&a.pathname===location.pathname&&!a.hash&&!a.target){
+      e.preventDefault();history.replaceState(null,'',a.pathname);
+      document.getElementById('prices').click();
+    }
   });
   document.addEventListener('DOMContentLoaded',jump);
 })();

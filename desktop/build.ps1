@@ -9,7 +9,7 @@ try {
   if ($LASTEXITCODE) { throw 'Invalid server.js' }
   $zip = [IO.Compression.ZipFile]::Open($archive,'Create')
   try {
-    foreach ($name in 'node.exe','LICENSE','server.js','public/index.html','public/styles.css','public/app.js','indicators.js','public/menu.js','public/money.css','public/desk.html','public/desk.js','public/regime.js','active.js') {
+    foreach ($name in 'node.exe','LICENSE','server.js','public/index.html','public/styles.css','public/app.js','indicators.js','public/menu.js','public/money.css','public/desk.html','public/desk.js','public/regime.js','public/compare.html','public/compare.css','public/compare.js','active.js') {
       $src = if ($name -in 'node.exe','LICENSE') { $NodeDir } else { $project }
       [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,(Join-Path $src $name),$name)
     }
@@ -17,5 +17,3 @@ try {
   & "$env:windir/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll "/out:$Output" "/resource:$archive,payload" "/win32icon:$PSScriptRoot\Money.ico" "$PSScriptRoot\Money.cs"
   if ($LASTEXITCODE) { throw 'Compilation failed' }
 } finally { if(Test-Path -LiteralPath $archive){Remove-Item -LiteralPath $archive} }
-
-
