@@ -74,14 +74,17 @@ async function api(url) {
 
 function renderMarket(m) {
   if (!m) return;
-  const pill = m.trading ? '<b class="pill live">交易中</b>' : '<b class="pill closed">休市</b>';
-  $('#market-status').innerHTML = `${pill}<span>A股 ${esc(m.aShare)} · 港股 ${esc(m.hk)}</span><em>${esc(m.note)}</em>`;
+  $$('[data-session]').forEach(el => {
+    const key = el.dataset.session;
+    el.textContent = (key === 'hk' ? '港股 ' : 'A 股 ') + (m[key] || '—');
+    el.classList.toggle('live', m[key] === '盘中');
+  });
 }
 function tickClock() {
   const t = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
   }).format(new Date());
-  $('#clock').textContent = '北京时间 ' + t;
+  $('#clock').textContent = t;
 }
 
 /* ---------------- 指数分时图（Canvas） ---------------- */
@@ -315,9 +318,9 @@ async function loadIndices(force) {
     applyRefreshSchedule(d.market);
     const first = d.indices.find(x => x.available);
     $('#index-note').textContent =
-      `数据源：${d.source} · 行情时点：${first ? (first.quote.quoteTime || '—') : '—'} · ${d.indexNote} · 自动刷新 ${refreshLabel(d.market, 'indices')}` +
+      `数据源：${d.source} · 行情时点：${first ? (first.quote.quoteTime || '—') : '—'} · 自动刷新 ${refreshLabel(d.market, 'indices')}` +
       (d.upstreamError ? ` · 上游异常，展示上次缓存：${d.upstreamError}` : '');
-    $('#index-note').title = $('#index-note').textContent;
+    $('#index-note').title = [$('#index-note').textContent, d.indexNote].filter(Boolean).join(' · ');
     d.indices.forEach(renderIndexCard);
     return { ok: !d.upstreamError, error: d.upstreamError || '' };
   } catch (e) {
@@ -640,6 +643,7 @@ function applyRefreshSchedule(market) {
 async function syncPhase() {
   try {
     const h = await api('/api/health');
+    renderMarket(h.market);
     const phase = h.market && h.market.trading ? 'live' : 'closed';
     if (phase === refreshPhase) return;
     applyRefreshSchedule(h.market);
@@ -703,6 +707,7 @@ tickClock();
 setInterval(tickClock, 1000);
 loadIndices();       // 首次成功后由 applyRefreshSchedule 按盘中/休盘设定定时器
 loadSectors();
+api('/api/health').then(h => renderMarket(h.market)).catch(() => {});
 setInterval(syncPhase, 10000);   // 每 10s 轻量检测交易状态切换
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;

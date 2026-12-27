@@ -1,17 +1,34 @@
 'use strict';
+
 (()=>{
   const groups=[
-    ['市场概览','/',[['看市场',['三大指数','/'],['上证与活跃市值','/#daily'],['板块排名','/#ranking'],['资金流向','/#flow']],['板块分类',['行业板块','/#industry'],['概念板块','/#concept'],['地域板块','/#region']]]],
-    ['副屏盯盘','/desk.html',[['看个股',['自选盯盘','/desk.html'],['量价结构','/desk.html#structure']],['工具',['管理自选','/desk.html#manage'],['活跃市值','/desk.html#amv'],['新窗口打开','/desk.html',true]]]],
+    ['市场概览','/',[
+      ['指数行情',['三大指数','/#indices'],['上证与活跃市值','/#daily']],
+      ['市场资金',['板块排名','/#ranking'],['资金流向','/#flow']],
+      ['观察工具',['副屏盯盘','/desk.html']]
+    ]],
+    ['板块资金','/#ranking',[
+      ['板块排名',['行业板块','/#industry'],['概念板块','/#concept'],['地域板块','/#region']],
+      ['资金动向',['涨幅最大','/#up'],['跌幅最大','/#down'],['净流入与净流出','/#flow']],
+      ['指数对照',['市场分时','/#indices'],['双日 K','/#daily']]
+    ]],
+    ['副屏盯盘','/desk.html',[
+      ['我的副屏',['自选观察','/desk.html'],['量价结构','/desk.html#structure'],['新窗口打开','/desk.html',true]],
+      ['管理',['管理自选','/desk.html#manage'],['导入活跃市值','/desk.html#amv']],
+      ['市场对照',['上证与活跃市值','/#daily'],['板块排名','/#ranking']]
+    ]],
   ];
   const nav=document.createElement('nav');
   nav.className='money-nav';
   nav.setAttribute('aria-label','主导航');
   const link=([label,url,blank])=>'<a href="'+url+'"'+(blank?' target="_blank" rel="noopener"':'')+'>'+label+'</a>';
-  nav.innerHTML='<div class="money-inner"><a class="wordmark" href="/"><svg width="25" height="25" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="currentColor"/><path d="M5 19V9l6 8 5-9v11l7-10" stroke="white" fill="none" stroke-linejoin="round" stroke-width="2"/></svg>Money</a>'+
-    groups.map(([name,url,columns],i)=>'<div class="nav-item"><a '+(location.pathname===url?'aria-current="page" ':'')+'href="'+url+'">'+name+'</a><button aria-label="展开'+name+'" aria-expanded="false" aria-controls="panel'+i+'">⌄</button><div inert class="fly" id="panel'+i+'"><div>'+
-    [...columns,['快捷入口',['市场概览','/'],['副屏盯盘','/desk.html']]].map(([sub,...links])=>'<div><small>'+sub+'</small>'+links.map(link).join('')+'</div>').join('')+'</div></div></div>').join('')+
-    '<button class="expand" aria-label="全屏切换" title="全屏切换"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.7" fill="none"><path d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5"/></svg></button></div><div class="veil"></div>';
+  nav.innerHTML='<div class="money-inner"><a class="wordmark" aria-label="Money 首页" href="/"><svg width="24" height="24" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="currentColor"/><path d="M5 19V9l6 8 5-9v11l7-10" stroke="white" fill="none" stroke-linejoin="round" stroke-width="2"/></svg>Money</a>'+
+    groups.map(([name,url,columns],i)=>'<div class="nav-item"><a href="'+url+'" aria-controls="panel'+i+'" aria-expanded="false">'+name+'</a><div inert class="fly" id="panel'+i+'"><div>'+
+      columns.map(([sub,...links])=>'<div><small>'+sub+'</small>'+links.map(link).join('')+'</div>').join('')+'</div></div></div>').join('')+
+    '<div class="nav-tools"><button class="expand" aria-label="全屏切换" title="全屏切换"><svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.6" fill="none"><path d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5"/></svg></button></div></div><div class="veil"></div>';
+  const tools=document.querySelector('#market-tools');
+  if(tools)nav.querySelector('.nav-tools').prepend(tools.content);
+  else nav.querySelector('.nav-tools').insertAdjacentHTML('afterbegin','<a href="/#daily">双日 K</a>');
   document.body.prepend(nav);
   const items=[...nav.querySelectorAll('.nav-item')];
   let pending;
@@ -20,27 +37,45 @@
     nav.classList.toggle('expanded',!!item);
     for(const node of items){
       node.classList.toggle('open',item===node);
-      node.querySelector('button').setAttribute('aria-expanded',item===node);
+      node.firstElementChild.setAttribute('aria-expanded',item===node);
       node.querySelector('.fly').inert=item!==node;
     }
   }
   items.forEach(item=>{
-    item.onpointerenter=e=>{
-      if(e.pointerType==='mouse'&&matchMedia('(min-width:761px)').matches)show(item);
+    const primary=item.firstElementChild;
+    item.onpointerenter=e=>{if(e.pointerType==='mouse')show(item)};
+    primary.onclick=e=>{
+      if(e.pointerType==='touch'&&!item.classList.contains('open')){
+        e.preventDefault();show(item);
+      }
     };
-    item.querySelector('button').onclick=()=>show(item.classList.contains('open')?null:item);
-    item.onkeydown=e=>{
-      if(e.key==='ArrowDown'){e.preventDefault();show(item);item.querySelector('.fly a').focus()}
+    primary.onkeydown=e=>{
+      if(e.key==='ArrowDown'||e.key===' '){
+        e.preventDefault();show(item);item.querySelector('.fly a').focus();
+      }
     };
   });
-  nav.onpointerleave=()=>{pending=setTimeout(()=>show(),100)};
-  nav.querySelector('.veil').onpointerenter=()=>show();
+  nav.onpointerenter=()=>clearTimeout(pending);
+  nav.onpointerleave=e=>{if(e.pointerType==='mouse')pending=setTimeout(()=>show(),100)};
+  // Leave time for the panel to unfold under a fast-moving pointer.
+  nav.querySelector('.veil').onpointerenter=e=>{
+    if(e.pointerType==='mouse'){
+      clearTimeout(pending);
+      pending=setTimeout(()=>show(),140);
+    }
+  };
+  for(const panel of nav.querySelectorAll('.fly')){
+    panel.onpointerenter=()=>clearTimeout(pending);
+  }
+  for(const node of nav.querySelectorAll('.wordmark,.nav-tools')){
+    node.onpointerenter=e=>{if(e.pointerType==='mouse')show()};
+  }
   nav.querySelector('.veil').onclick=()=>show();
-  nav.onclick=e=>{if(e.target.closest('a'))show()};
   nav.addEventListener('focusout',e=>{if(!nav.contains(e.relatedTarget))show()});
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape'){
-      nav.querySelector('.open button')?.focus();show();
+      if(nav.querySelector('.open .fly:focus-within'))nav.querySelector('.open>a')?.focus();
+      show();
     }
   });
   nav.querySelector('.expand').onclick=async()=>{
@@ -49,13 +84,23 @@
   };
   function jump(){
     const target=location.hash.slice(1);
+    const sector=['industry','concept','region','ranking','flow','up','down'].includes(target);
+    items.forEach((node,i)=>{
+      const current=location.pathname===new URL(node.firstElementChild.href).pathname&&(i>1||sector===(i===1));
+      if(current)node.firstElementChild.setAttribute('aria-current','page');
+      else node.firstElementChild.removeAttribute('aria-current');
+    });
     if(['industry','concept','region'].includes(target))document.querySelector('[data-type="'+target+'"]')?.click();
-    if(target==='rules'&&document.querySelector('details'))document.querySelector('details').open=true;
+    if(['up','down'].includes(target))document.querySelector('[data-order="'+target+'"]')?.click();
+    if(sector)document.getElementById(target==='flow'?'flow':'ranking')?.scrollIntoView({block:'nearest'});
+    if(target==='rules'&&document.querySelector('#rules'))document.querySelector('#rules').open=true;
   }
   window.addEventListener('hashchange',jump);
   nav.addEventListener('click',e=>{
     const a=e.target.closest('a');
-    if(a&&a.hash&&a.href===location.href)window.dispatchEvent(new Event('hashchange'));
+    if(!a||e.defaultPrevented)return;
+    show();
+    if(a.hash&&a.href===location.href)window.dispatchEvent(new Event('hashchange'));
   });
   document.addEventListener('DOMContentLoaded',jump);
 })();

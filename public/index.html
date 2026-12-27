@@ -7,42 +7,38 @@
 <link rel="stylesheet" href="/styles.css">
 <link rel="stylesheet" href="/money.css">
 </head>
-<body class="market"><script src="/menu.js"></script>
+<body class="market">
+<template id="market-tools">
+  <button type="button" id="dailyToggle">双日 K</button>
+  <span class="clock" id="clock" title="北京时间">--:--:--</span>
+  <button type="button" id="refresh" aria-label="刷新数据" title="刷新数据">
+    <svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M16.5 8a7 7 0 1 0 .2 4M16.5 3.5V8H12"/>
+    </svg>
+  </button>
+</template>
+<script src="/menu.js"></script>
+<span class="refresh-toast" id="refresh-toast" role="status" aria-live="polite"></span>
 <div class="app">
-
-  <!-- ===== 上部分：约占页面 1/4，三大指数 ===== -->
-  <section class="top-zone">
-    <header class="topbar">
-      <div class="brand">
-        <h1>市场概览</h1>
-      </div>
-      <div class="market-status" id="market-status">正在连接数据源…</div>
-      <div class="top-actions">
-        <span class="refresh-toast" id="refresh-toast" role="status" aria-live="polite"></span>
-        <button id="dailyToggle" class="btn">双日 K</button>
-        <span class="clock" id="clock">--:--:--</span>
-        <button class="btn" id="refresh" type="button">刷新数据</button>
-      </div>
-    </header>
-
+  <section class="top-zone" aria-label="市场概览">
     <section id="pair" hidden></section>
     <div class="indices">
       <article class="idx-card" data-key="sh">
-        <div class="idx-head"><span class="idx-name">上证指数</span><span class="idx-code">000001.SH</span><span class="idx-time">--</span></div>
+        <div class="idx-head"><span class="idx-name">上证指数</span><span class="session" data-session="aShare">A 股 —</span><span class="idx-code">000001.SH</span><span class="idx-time">--</span></div>
         <div class="idx-quote"><span class="idx-price">—</span><span class="idx-chg">—</span></div>
         <div class="idx-extra">成交额 —</div>
         <div class="trend-wrap"><canvas></canvas><div class="trend-tip"></div></div>
         <div class="idx-axis"><span>09:30</span><span>11:30 / 13:00</span><span>15:00</span></div>
       </article>
       <article class="idx-card" data-key="hsi">
-        <div class="idx-head"><span class="idx-name">恒生指数</span><span class="idx-code">HSI.HK</span><span class="idx-time">--</span></div>
+        <div class="idx-head"><span class="idx-name">恒生指数</span><span class="session" data-session="hk">港股 —</span><span class="idx-code">HSI.HK</span><span class="idx-time">--</span></div>
         <div class="idx-quote"><span class="idx-price">—</span><span class="idx-chg">—</span></div>
         <div class="idx-extra">成交额 —</div>
         <div class="trend-wrap"><canvas></canvas><div class="trend-tip"></div></div>
         <div class="idx-axis"><span>09:30</span><span>12:00 / 13:00</span><span>16:00</span></div>
       </article>
       <article class="idx-card" data-key="cyb">
-        <div class="idx-head"><span class="idx-name">创业板指</span><span class="idx-code">399006.SZ</span><span class="idx-time">--</span></div>
+        <div class="idx-head"><span class="idx-name">创业板指</span><span class="session" data-session="aShare">A 股 —</span><span class="idx-code">399006.SZ</span><span class="idx-time">--</span></div>
         <div class="idx-quote"><span class="idx-price">—</span><span class="idx-chg">—</span></div>
         <div class="idx-extra">成交额 —</div>
         <div class="trend-wrap"><canvas></canvas><div class="trend-tip"></div></div>
