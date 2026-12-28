@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>市场环境识别 · Money</title>
+<link rel="stylesheet" href="/money.css">
+<link rel="stylesheet" href="/environment.css">
+</head>
+<body class="environment">
+<script src="/menu.js"></script>
+<main>
+<header><div><h1>市场环境识别</h1><p>收盘后看大盘趋势、个股参与度和近期普通 B1 的盈利表现，辅助次日选股复盘。</p><p id="status" role="status">正在读取盘后记录…</p></div>
+<div class="tools"><button id="refresh">重新核对</button></div></header>
+<article id="report" hidden>
+<div class="grid">
+<section class="hero">
+<div class="line"><b id="day"></b><button id="latest">回到最新</button></div>
+<div id="progress"></div>
+<div class="number"><strong id="score"></strong><span id="limit"></span></div>
+<h2 id="state"></h2>
+<p id="why"></p>
+<button id="previous"></button>
+</section>
+<section><div class="line"><h2>分项得分</h2><span>沪深 300　·　M100.1</span></div>
+<div id="factors"></div><p id="factorNote"></p></section>
+</div>
+<section id="chart">
+<div class="line"><h2>收盘评分走势</h2><div class="tools" id="ranges">
+<button data-count="60">60 日</button><button data-count="120" aria-pressed="true">120 日</button><button data-count="0">全部</button>
+</div></div>
+<svg id="curve" viewBox="0 0 1040 192" role="img" aria-label="历史评分曲线，缺失处断开"></svg>
+<div class="line"><small>红点为上涨确认，绿点为下跌确认，灰色竖线为缺项时的可能分数范围</small><b id="hint">移动查看，点击日期复核</b></div>
+</section>
+<section id="history">
+<div class="line"><h2>历史记录</h2><div class="tools">
+<input type="date" aria-label="起始日期" id="from">至<input type="date" aria-label="结束日期" id="to">
+<select id="filter" aria-label="市场状态"><option value="">全部状态</option><option>上涨确认</option><option>上涨候选</option><option>震荡偏强</option><option>震荡</option><option>震荡偏弱</option><option>下跌候选</option><option>下跌确认</option><option>数据不足</option></select>
+</div></div>
+<div class="scroll"><table><thead><tr><th>评分日</th><th>状态</th><th>总分</th><th>趋势</th><th>宽度</th><th>量价</th><th>B1</th><th>活跃市值</th><th>完结笔数</th><th>数据来源</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="line"><p id="summary"></p><div class="tools"><button id="back">上一页</button><button id="next">下一页</button></div></div>
+</section>
+</article>
+<section id="rules">
+<h2>评分口径</h2>
+<p>沪深 300 收盘高于白线、白线高于黄线、两线各较 5 日前上行、近 10 日高低点均高于前 10 日，每项 6 分。白线为双重 EMA10，黄线为 MA14、28、57、114 的均值。</p>
+<p>有效沪深股票站上 MA20 占比每跨过 30%、40%、50%、60%、70% 各得 5 分。指数近 5 日上涨时量价得 10 分，5 日与 20 日均额比 ≥1.05 得 15 分。下跌时分别得 5、0 分，持平 7.5 分。</p>
+<p>普通 B1 仅使用本机自备的每日汇总。将 UTF-8 文件放到 %LOCALAPPDATA%\Money\PublicEnvironment\v1\settlements.csv，首行为 date,done,wins，其后按日期填写完结笔数与盈利笔数。没有完结记录的已核验交易日请填写两个 0。近 20 个交易日完整且至少 30 笔时，盈利率达到 35%、45%、55%、65% 依次得 5、10、15、20 分。未提供或缺项时不出总分。</p>
+<p>0AMV 日涨幅 ≥4% 切多得 10 分，≤−2.3% 切空得 0 分，期间延续，初始待确认 5 分。缺当天数据不计总分，收盘后自动补查。桌面版沿用 Money.amv，若日期落后，请在指南针「系统 → 盘后数据下载」选择「接收最新」。</p>
+<p>分档边界为 25、40、65、80 分。连续 3 日达到 80 分且白高于黄、双线上行、宽度 ≥60%，确认上涨。连续 3 日 ≤24 分且白低于黄、双线下行、宽度 ≤40%，确认下跌。缺项打断确认。</p>
+<p>托盘运行时北京时间 15:10 后采集，启动时补查。实采用本机通达信日线预热和腾讯带日期快照，原始日线遇除权可能偏差。缺失区间不插值。评分收盘后产生，回测按全表下一交易日及实际可用时间对齐。仅供研究。</p>
+</section>
+</main>
+<script src="/board.js"></script>
+</body></html>

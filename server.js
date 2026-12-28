@@ -427,12 +427,12 @@ const MIME = {
   '.ico': 'image/x-icon'
 };
 
-function sendJson(res, status, payload) {
+function sendJson(res, status, payload, local=false) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-    ...(!desktop && { 'Access-Control-Allow-Origin': '*' }),
+    ...(!desktop && !local && { 'Access-Control-Allow-Origin': '*' }),
     'Content-Length': Buffer.byteLength(body)
   });
   res.end(body);
@@ -461,13 +461,31 @@ function serveStatic(res, pathname) {
 // The packaged UI is immutable. Load it once and serve only known assets.
 const assets = new Map();
 if (desktop) {
-  for (const file of ['index.html', 'styles.css', 'app.js', 'menu.js', 'money.css', 'desk.html', 'desk.js', 'regime.js', 'compare.html', 'compare.css', 'compare.js']) {
+  for (const file of ['index.html', 'styles.css', 'app.js', 'menu.js', 'money.css', 'desk.html', 'desk.js', 'regime.js', 'compare.html', 'compare.css', 'compare.js', 'environment.html', 'environment.css', 'board.js']) {
     assets.set('/' + file, fs.readFileSync(path.join(PUBLIC_DIR, file)));
   }
   // A closed launcher pipe also stops the server if Windows terminates the tray app.
   process.stdin.on('end', () => process.exit(0)).resume();
 }
 
+// The tray process owns the schedule, independent of browser timers.
+const envDir=path.join(process.env.LOCALAPPDATA||require('node:os').homedir(),'Money','PublicEnvironment','v1');
+let envTask=null,envMessage='等待首次采集',envStart=0,envSlot='';
+function refreshEnvironment(manual=false){
+  const now=beijingNow(),date=now.slice(0,10),time=now.slice(11,16);
+  const cutoff=time>='15:10'?date:new Date(Date.parse(date)-86400000).toISOString().slice(0,10);
+  const slot=cutoff+'-'+(time>='15:10'?time.slice(0,2):'before');
+  if(envTask||(!manual&&slot===envSlot)||(manual&&Date.now()-envStart<30000))return;
+  envSlot=slot;envStart=Date.now();envMessage='正在核对历史与沪深300';
+  const home=desktop?process.env.MONEY_HOME:path.dirname(__dirname);
+  const worker=new (require('node:worker_threads').Worker)(path.join(__dirname,'collect.js'),{
+    workerData:{home,dir:envDir,cutoff,now}
+  });
+  envTask=worker;
+  worker.on('message',x=>{envMessage=x.message;});
+  worker.on('error',()=>{envMessage='任务异常，历史已保留';});
+  worker.on('exit',()=>{envTask=null;});
+}
 const server = http.createServer(async (req, res) => {
   if (desktop && req.headers.host !== HOST + ':' + server.address().port) {
     return sendJson(res, 403, { error: '仅允许本机访问' });
@@ -482,6 +500,16 @@ const server = http.createServer(async (req, res) => {
     // 盘中/休市用不同缓存键，状态切换时不会读到上一状态的旧缓存
     const phase = m.trading ? 'live' : 'closed';
     const force = u.searchParams.get('force') === '1';
+    if(p==='/api/environment'){
+      const port=server.address().port;
+      if(!['localhost','127.0.0.1'].includes(HOST)||!['localhost:'+port,'127.0.0.1:'+port].includes(req.headers.host)||
+         (req.headers.origin&&req.headers.origin!=='http://'+req.headers.host))
+        return sendJson(res,403,{error:'仅限本机同源访问'});
+      if(req.method==='POST'&&req.headers['x-money-refresh']==='1')refreshEnvironment(true);
+      const file=path.join(envDir,'history.json');
+      const rows=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):[];
+      return sendJson(res,200,{rows,busy:!!envTask,message:envMessage,version:'M100.1'},true);
+    }
     if(p==='/api/active'||p==='/api/shdaily'){
       const now=beijingNow(),day=now.slice(0,10);
       const cutoff=now.slice(11,16)>='15:05'?day:new Date(Date.parse(day)-86400000).toISOString().slice(0,10);
@@ -576,6 +604,10 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
+  if(['localhost','127.0.0.1'].includes(HOST)){
+    setTimeout(refreshEnvironment,500);
+    setInterval(refreshEnvironment,60000).unref();
+  }
   if (desktop) return console.log(server.address().port);
   console.log(`[market-dashboard] http://${HOST}:${PORT}  北京时间 ${beijingNow()}`);
   console.log(`[market-dashboard] 数据源：${SOURCE_QUOTE} / ${SOURCE_FLOW}`);

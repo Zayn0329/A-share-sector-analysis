@@ -7,7 +7,7 @@ using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
 [assembly: AssemblyTitle("Money 资金监控台")]
-[assembly: AssemblyVersion("1.1.6.0")]
+[assembly: AssemblyVersion("1.1.7.0")]
 
 class Money {
     static string url;
@@ -57,6 +57,7 @@ class Money {
                     using (var timer = new System.Windows.Forms.Timer { Interval = 350 }) {
                         menu.Items.Add("打开资金监控台", null, delegate { Open(); });
                         menu.Items.Add("打开副屏盯盘", null, delegate { Open("desk.html"); });
+                        menu.Items.Add("市场环境识别", null, delegate { Open("environment.html"); });
                         menu.Items.Add("退出 Money", null, delegate { Application.ExitThread(); });
                         tray.DoubleClick += delegate { Open(); };
                         tray.Visible = true;

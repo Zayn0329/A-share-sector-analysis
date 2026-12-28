@@ -8,7 +8,7 @@ button:active{transform:scale(.97)}
 :focus-visible,button:focus-visible{outline:2px solid #555;outline-offset:2px}
 .money-nav{height:var(--nav);position:sticky;top:0;z-index:1000;color:var(--fg);background:var(--glass);isolation:isolate;-webkit-tap-highlight-color:transparent}
 .money-nav:before{content:"";position:absolute;inset:0;backdrop-filter:blur(26px);z-index:-1}
-.money-inner{height:100%;display:flex;align-items:center;justify-content:center;padding:0 16px;gap:clamp(32px,5vw,112px)}
+.money-inner{height:100%;display:flex;align-items:center;justify-content:center;padding:0 16px;gap:clamp(20px,3vw,84px)}
 .money-nav a,.money-nav .nav-tools button{display:flex;align-items:center;gap:8px;background:transparent;border:none;color:inherit;font-size:13px;font-weight:400;text-decoration:none;white-space:nowrap;padding:0;cursor:pointer;transform:none}
 .money-nav .wordmark{position:absolute;left:16px;font-size:18px;letter-spacing:-.035em;font-weight:630}
 .money-nav svg{background:none;width:auto;flex:none}
@@ -203,3 +203,8 @@ h2,.desk h2,.metrics b,.market .idx-price{font-weight:600}
  }
 }
 @media(max-width:690px){#pair .amv-key{margin-left:0;gap:7px;font-size:11px}}
+
+@media(max-width:1030px){.money-inner{gap:14px}.nav-tools .clock{display:none}}
+@media(max-width:800px){.money-nav .wordmark{display:none}.money-inner{gap:8px}}
+@media(max-width:410px){.money-inner{gap:3px;padding-inline:5px}.money-nav .nav-item>a{font-size:11px}.nav-tools{gap:1px}}
+@media(max-width:340px){.money-inner{overflow-x:auto;justify-content:start}.nav-item{flex:none}}

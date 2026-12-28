@@ -47,7 +47,7 @@ def check():
         first = next((line for line in text.splitlines() if line.startswith(prefix)), "")
         require(first.startswith(expected), f"最新版本记录应以 {expected} 开头")
     require(f"{REPO}/raw/refs/heads/main/Money.exe" in doc, "请核对下载地址")
-    assets = {"server.js", "public/index.html", "public/styles.css", "public/app.js", 'indicators.js','public/menu.js','public/money.css','public/desk.html','public/desk.js','public/regime.js','public/compare.html','public/compare.css','public/compare.js','active.js'}
+    assets = {"server.js", "public/index.html", "public/styles.css", "public/app.js", 'indicators.js','public/menu.js','public/money.css','public/desk.html','public/desk.js','public/regime.js','public/compare.html','public/compare.css','public/compare.js','active.js','environment.js','collect.js','public/environment.html','public/environment.css','public/board.js'}
     with ZipFile(ROOT / "Money.exe") as bundle:
         require(set(bundle.namelist()) == assets | {"LICENSE", "node.exe"}, "程序包文件清单异常")
         require(bundle.testzip() is None, "程序包损坏")

@@ -22,6 +22,10 @@
       ['管理',['管理自选','/desk.html#manage'],['导入活跃市值','/desk.html#amv']],
       ['市场对照',['上证与活跃市值','/compare.html'],['板块排名','/#ranking']]
     ]],
+    ['市场环境','/environment.html',[
+      ['市场环境识别',['收盘评分','/environment.html'],['历史记录','/environment.html#history']],
+      ['研究',['评分规则','/environment.html#rules'],['活跃市值','/compare.html']],
+    ]],
   ];
   const nav=document.createElement('nav');
   nav.className='money-nav';
