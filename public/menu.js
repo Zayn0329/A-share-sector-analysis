@@ -27,11 +27,18 @@
       ['研究',['评分规则','/environment.html#rules'],['活跃市值','/compare.html']],
     ]],
   ];
+  // 四个转折点依次为低点、前高、抬高的低点和新高。导航与标签页共享同一图形。
+  const mark='<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#000"/><path d="M4.5 22.5 8.35 10.7C8.82 9.22 10.2 8.86 11.22 9.76L17.42 15.28 19.8 7.82Q20.55 5.5 22.96 5.5H23.5L19.65 17.3C19.18 18.78 17.8 19.14 16.78 18.24L10.58 12.72 8.2 20.18Q7.45 22.5 5.04 22.5Z" fill="#fff"/></svg>';
+  const tabIcon=document.createElement('link');
+  tabIcon.rel='icon';
+  tabIcon.type='image/svg+xml';
+  tabIcon.href='data:image/svg+xml,'+encodeURIComponent(mark);
+  document.head.append(tabIcon);
   const nav=document.createElement('nav');
   nav.className='money-nav';
   nav.setAttribute('aria-label','主导航');
   const link=([label,url,blank])=>'<a href="'+url+'"'+(blank?' target="_blank" rel="noopener"':'')+'>'+label+'</a>';
-  nav.innerHTML='<div class="money-inner"><a class="wordmark" aria-label="Money 首页" href="/"><svg width="24" height="24" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="currentColor"/><path d="M5 19 L9 8 L17 22 L23 5" stroke="white" fill="none" stroke-linejoin="round" stroke-width="2.35" stroke-linecap="round"/></svg>Money</a>'+
+  nav.innerHTML='<div class="money-inner"><a class="wordmark" aria-label="Money 首页" href="/">'+mark+'Money</a>'+
     groups.map(([name,url,columns],i)=>'<div class="nav-item"><a href="'+url+'" aria-controls="panel'+i+'" aria-expanded="false">'+name+'</a><div inert class="fly" id="panel'+i+'"><div>'+
       columns.map(([sub,...links])=>'<div><small>'+sub+'</small>'+links.map(link).join('')+'</div>').join('')+'</div></div></div>').join('')+
     '<div class="nav-tools"><button class="expand" aria-label="全屏切换" title="全屏切换"><svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.6" fill="none"><path d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5"/></svg></button></div></div><div class="veil"></div>';

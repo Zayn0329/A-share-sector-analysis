@@ -205,6 +205,6 @@ h2,.desk h2,.metrics b,.market .idx-price{font-weight:600}
 @media(max-width:690px){#pair .amv-key{margin-left:0;gap:7px;font-size:11px}}
 
 @media(max-width:1030px){.money-inner{gap:14px}.nav-tools .clock{display:none}}
-@media(max-width:800px){.money-nav .wordmark{display:none}.money-inner{gap:8px}}
-@media(max-width:410px){.money-inner{gap:3px;padding-inline:5px}.money-nav .nav-item>a{font-size:11px}.nav-tools{gap:1px}}
-@media(max-width:340px){.money-inner{overflow-x:auto;justify-content:start}.nav-item{flex:none}}
+@media(max-width:800px){.money-nav .wordmark{font-size:0;gap:0;flex:none}.money-inner{gap:8px}}
+@media(max-width:448px){.money-inner{gap:3px;padding-inline:5px}.money-nav .nav-item>a{font-size:11px}.nav-tools{gap:1px}}
+@media(max-width:374px){.money-inner{overflow-x:auto;justify-content:start}.nav-item{flex:none}}
