@@ -7,7 +7,7 @@ using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
 [assembly: AssemblyTitle("Money 资金监控台")]
-[assembly: AssemblyVersion("1.2.1.0")]
+[assembly: AssemblyVersion("1.2.2.0")]
 
 class Money {
     static string url;
@@ -21,7 +21,7 @@ class Money {
         bool test = Array.IndexOf(args, "--test") >= 0;
         bool first;
         using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset,
-                test ? null : @"Local\Money.FlowDashboard.Open.v1", out first)) {
+                test ? null : @"Local\Money.FlowDashboard.Public.Open.v1", out first)) {
             if (!first) { signal.Set(); return 0; }
             string dir = Path.Combine(Path.GetTempPath(), "Money-" + Guid.NewGuid().ToString("N"));
             using (var child = new Process()) {

@@ -278,7 +278,7 @@ async function fetchSectors(type) {
   };
 }
 
-// Back off a failing provider across the entire scan. Never merge quote series.
+// Back off a failing daily provider. Never merge quote series.
 const retryAt = new Map();
 async function fetchDaily(symbol) {
   const code = symbol.slice(2);
@@ -369,8 +369,9 @@ function serveStatic(res, pathname) {
 
 // The packaged UI is immutable. Load it once and serve only known assets.
 const assets = new Map();
+const allowedFiles = ['index.html', 'styles.css', 'app.js', 'menu.js', 'money.css', 'desk.html', 'desk.js', 'regime.js', 'compare.html', 'compare.css', 'compare.js', 'environment.html', 'environment.css', 'board.js'];
 if (desktop) {
-  for (const file of ['index.html', 'styles.css', 'app.js', 'menu.js', 'money.css', 'desk.html', 'desk.js', 'regime.js', 'compare.html', 'compare.css', 'compare.js', 'environment.html', 'environment.css', 'board.js']) {
+  for (const file of allowedFiles) {
     assets.set('/' + file, fs.readFileSync(path.join(PUBLIC_DIR, file)));
   }
   // A closed launcher pipe also stops the server if Windows terminates the tray app.
@@ -426,7 +427,8 @@ const server = http.createServer(async (req, res) => {
   try { u = new URL(req.url, 'http://localhost'); }
   catch { return sendJson(res, 400, { error: '请求格式错误' }); }
   const p = u.pathname;
-
+  res.setHeader?.('X-Frame-Options','DENY');
+  res.setHeader?.('Referrer-Policy','same-origin');
   try {
     const m = marketStatus();
     // 盘中/休市用不同缓存键，状态切换时不会读到上一状态的旧缓存
@@ -439,8 +441,19 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res,403,{error:'仅限本机同源访问'});
       if(req.method==='POST'&&req.headers['x-money-refresh']==='1')refreshEnvironment(true);
       const file=path.join(envDir,'history.json');
-      const rows=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):[];
-      return sendJson(res,200,{rows,busy:!!envTask,message:envMessage,version:'M100.1'},true);
+      const archive=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):[];
+      const sessions=path.join(envDir,'sessions.json');
+      const days=fs.existsSync(sessions)?JSON.parse(fs.readFileSync(sessions,'utf8')):[];
+      const {calculate,withCounts}=require('./environment');
+      const counts=withCounts(days,envDir);
+      const saved=new Map(archive.map(x=>[x.date,x]));
+      const rows=calculate(counts.rows).filter(x=>x.date>='2024-01-01').map(x=>{
+        const prior=saved.get(x.date);
+        const unchanged=prior && prior.done===x.done && prior.wins===x.wins && prior.score===x.score;
+        return {...x,recorded:unchanged?prior.recorded:'等待归档'};
+      });
+      const message=[envMessage.split(' · B1 ')[0],counts.warning].filter(Boolean).join(' · ');
+      return sendJson(res,200,{rows,busy:!!envTask,message,version:'M100.1'},true);
     }
     if(p==='/api/active'||p==='/api/shdaily'){
       const now=beijingNow(),cutoff=cutoffAt(now);
@@ -477,20 +490,21 @@ const server = http.createServer(async (req, res) => {
       const codes = list.map(a=>a.symbol).filter(s=>/^(sh60|sh68|sz00|sz30)\d{4}$/.test(s));
       return sendJson(res,200,{codes,end:list.length<80});
     }
-    if (p === '/api/study') {
+    if (p==='/api/study') {
+      const output=data=>sendJson(res,200,data,true);
       const symbol=u.searchParams.get('symbol');
       if (!/^(sh60|sh68|sz00|sz30)\d{4}$/.test(symbol)) return sendJson(res,400,{error:'仅支持沪深 A 股'});
       const time=beijingNow(),today=time.slice(0,10);
       const cutoff=time.slice(11,16)>='15:05'?today:new Date(Date.parse(today)-86400000).toISOString().slice(0,10);
       const key='daily:'+symbol;
       const hit=cache.get(key);
-      if (hit&&hit.expires>Date.now()&&hit.data.cutoff===cutoff) return sendJson(res,200,hit.data);
+      if (hit&&hit.expires>Date.now()&&hit.data.cutoff===cutoff) return output(hit.data);
       const {name,source,raw}=await fetchDaily(symbol);
       const bars=require('./indicators').analyze(raw,cutoff);
       const data={symbol,name,bars,cutoff,source,study:require('./indicators').study(bars)};
       if (!hit&&cache.size>450) cache.delete([...cache.keys()].find(k=>k.startsWith('daily:')));
       cache.set(key,{data,expires:Date.now()+300000});
-      return sendJson(res,200,data);
+      return output(data);
     }
     if (p === '/api/indices') {
       const group = u.searchParams.get('market')==='us' ? 'us' : 'asia';
@@ -520,6 +534,8 @@ const server = http.createServer(async (req, res) => {
         'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
       return res.end(body);
     }
+    // Authorize and serve exactly the same canonical name, including on Windows.
+    if(p!=='/' && !allowedFiles.includes(p.slice(1)))return sendJson(res,404,{error:'文件不存在'});
     return serveStatic(res, p);
   } catch (err) {
     return sendJson(res, 503, {

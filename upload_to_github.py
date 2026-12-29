@@ -48,6 +48,17 @@ def check():
         require(first.startswith(expected), f"最新版本记录应以 {expected} 开头")
     require(f"{REPO}/raw/refs/heads/main/Money.exe" in doc, "请核对下载地址")
     assets = {"server.js", "public/index.html", "public/styles.css", "public/app.js", 'indicators.js','public/menu.js','public/money.css','public/desk.html','public/desk.js','public/regime.js','public/compare.html','public/compare.css','public/compare.js','active.js','indices.js','environment.js','collect.js','public/environment.html','public/environment.css','public/board.js'}
+    public_files = assets | {
+        ".gitignore", ".vscode/tasks.json", "README.md", "CHANGELOG.md", "Money.exe",
+        "desktop/build.ps1", "desktop/Money.cs", "desktop/Money.ico", "package.json",
+        "environment.test.js", "indices.test.js", "indicators.test.js", "upload_to_github.py",
+        "remove_autostart.vbs", "run_hidden.vbs", "setup_autostart.vbs",
+        "start.bat", "status.bat", "stop.bat",
+    }
+    tracked = set(git("ls-files").splitlines())
+    require(tracked == public_files, "公开文件清单不一致，请核对暂存区和发布清单")
+    groups = re.findall(r"^    \['([^']+)'", read("public/menu.js"), re.M)
+    require(groups == ["市场概览", "市场环境", "副屏盯盘"], "请核对公开版导航")
     with ZipFile(ROOT / "Money.exe") as bundle:
         require(set(bundle.namelist()) == assets | {"LICENSE", "node.exe"}, "程序包文件清单异常")
         require(bundle.testzip() is None, "程序包损坏")
@@ -70,7 +81,8 @@ def publish(label):
     require(refs.get(tag, sha) == sha, "版本标签已被其他提交使用")
     if refs.get(BRANCH) != sha:
         require(refs.get(BRANCH), "未找到远端 main 分支")
-        git("merge-base", "--is-ancestor", refs[BRANCH], sha)
+        require(git("rev-list", "--parents", "-1", sha).split()[1:] == [refs[BRANCH]],
+                "请只发布基于远端 main 的单次审核提交")
         files = set(git("diff", "--name-only", refs[BRANCH], sha).splitlines())
         required = {"README.md", "CHANGELOG.md", "Money.exe", "package.json", "desktop/Money.cs"}
         require(required <= files, f"版本提交缺少 {sorted(required - files)}")
