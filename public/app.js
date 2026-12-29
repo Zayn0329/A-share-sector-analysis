@@ -76,7 +76,7 @@ function renderMarket(m) {
   if (!m) return;
   $$('[data-session]').forEach(el => {
     const key = el.dataset.session;
-    el.textContent = (key === 'hk' ? '港股 ' : 'A 股 ') + (m[key] || '—');
+    el.textContent = (key === 'hk' ? '港股 ' : key === 'us' ? '美股 ' : 'A 股 ') + (m[key] || '—');
     el.classList.toggle('live', m[key] === '盘中');
   });
 }
@@ -90,6 +90,11 @@ function tickClock() {
 /* ---------------- 指数分时图（Canvas） ---------------- */
 
 const TREND_PAD_L = 36, TREND_PAD_R = 42;
+function axisTicks(session) {
+  if(session==='us')return [0,90/390,210/390,300/390,1];
+  if(session==='hk')return [0,60/330,150/330,240/330,1];
+  return [0,.25,.5,.75,1];
+}
 
 function drawTrend(card) {
   const st = state.cards.get(card.dataset.key);
@@ -111,7 +116,7 @@ function drawTrend(card) {
     ctx.fillStyle = '#a3a8b1';
     ctx.font = '12px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(cfg && !cfg.available ? '数据源暂不可用' : '正在加载分时数据…', w / 2, h / 2);
+    ctx.fillText(cfg && !cfg.available ? '行情重试中…' : '正在加载分时数据…', w / 2, h / 2);
     tip.style.display = 'none';
     return;
   }
@@ -156,9 +161,9 @@ function drawTrend(card) {
   }
   ctx.setLineDash([]);
 
-  // 垂直网格（全天 4 等分）
+  // 网格与各市场有效交易分钟对齐，午休不占横轴。
   for (let i = 0; i <= 4; i++) {
-    const x = padL + i * plotW / 4;
+    const x = padL + axisTicks(cfg.session)[i] * plotW;
     ctx.strokeStyle = '#eee';
     ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, volTop + volH); ctx.stroke();
   }
@@ -208,12 +213,14 @@ function drawTrend(card) {
   }
 
   // 独立成交量区：分隔线 + 每分钟量柱（红涨绿跌）+ 峰值刻度
-  const maxV = Math.max(1, ...pts.map(p => p.volume || 0));
+  const hkAmount=cfg.session==='hk' && cfg.source.includes('腾讯');
+  const barSize=p=>hkAmount ? p.amount : p.volume;
+  const maxV = Math.max(1, ...pts.map(p => barSize(p) || 0));
   ctx.strokeStyle = '#ddd';
   ctx.beginPath(); ctx.moveTo(padL, volTop - 2); ctx.lineTo(padL + plotW, volTop - 2); ctx.stroke();
   const bw = Math.max(1, Math.min(4, plotW / Math.max(1, totalMinutes) * 0.7));
   pts.forEach((p, i) => {
-    const bh = Math.min(volH, (p.volume || 0) / maxV * volH);
+    const bh = Math.min(volH, (barSize(p) || 0) / maxV * volH);
     const delta=p.price-(i===0?pre:pts[i-1].price);
     ctx.fillStyle = hexA(direction(delta), 0.68);
     ctx.fillRect(xOf(i) - bw / 2, volTop + volH - bh, bw, bh);
@@ -221,9 +228,9 @@ function drawTrend(card) {
   ctx.font = '9px "Segoe UI", sans-serif';
   ctx.fillStyle = '#b3b8c0';
   ctx.textAlign = 'right';
-  ctx.fillText(fmtNum(maxV / 1e4, 0) + '万', padL - 3, volTop + 8);
+  ctx.fillText(hkAmount?money(maxV):fmtNum(maxV / 1e4, 0) + '万', padL - 3, volTop + 8);
   ctx.textAlign = 'left';
-  ctx.fillText(fmtNum(maxV / 1e4, 0) + '万', padL + plotW + 3, volTop + 8);
+  ctx.fillText(hkAmount?money(maxV):fmtNum(maxV / 1e4, 0) + '万', padL + plotW + 3, volTop + 8);
 
   // 盘中实时末端点：外圈光晕 + 实心点（末端价由实时报价驱动）
   if (cfg.trends.livePoint && pts.length) {
@@ -248,7 +255,7 @@ function drawTrend(card) {
     ctx.fillStyle = direction(p.price-pre); ctx.fill();
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
     const cp = (p.price - pre) / pre * 100;
-    tip.innerHTML = `<b>${esc(p.time)}${p.live ? ' · 实时' : ''}</b> 价 ${fmtNum(p.price, 2)} · ${signed(cp, 2)}%<br>分时量 ${fmtNum(p.volume / 1e4, 0)}万手` +
+    tip.innerHTML = `<b>${esc(p.time)}${p.live ? ' · 实时' : ''}</b> 价 ${fmtNum(p.price, 2)} · ${signed(cp, 2)}%<br>${hkAmount ? '分时成交额 '+money(p.amount) : '分时量 '+(finite(p.volume)?fmtNum(p.volume / 1e4, 2)+(cfg.session==='us'?'万股':'万手'):'—')}` +
       (p.avg ? ` · 均价 ${fmtNum(p.avg, 2)}` : '');
     tip.style.display = 'block';
     tip.style.left = (x > w * 0.62 ? '6px' : Math.max(4, Math.min(w - 150, x + 8)) + 'px');
@@ -295,42 +302,106 @@ function renderIndexCard(cfg) {
     chg.innerHTML = `<span>${signed(q.change, 2)}</span><span>${pct(q.changePct)}</span>`;
     card.querySelector('.idx-price').className='idx-price '+cls(q.changePct);
     chg.className = 'idx-chg ' + cls(q.changePct);
-    card.querySelector('.idx-extra').textContent =
-      `成交额 ${money(q.amount)} · 最高 ${fmtNum(q.high, 2)} · 最低 ${fmtNum(q.low, 2)}`;
+    const first = cfg.session==='us' ? '昨收 '+fmtNum(q.prevClose,2) : '成交额 '+money(q.amount);
+    card.querySelector('.idx-extra').textContent = (cfg.warning?cfg.warning+' · ':'')+
+      first+(cfg.session==='hk'?'港元':'')+' · 最高 '+fmtNum(q.high,2)+' · 最低 '+fmtNum(q.low,2);
+    card.querySelector('.idx-time').title = cfg.source+' · '+q.quoteTime;
+    card.classList.toggle('is-stale',!!cfg.warning);
     card.querySelector('.idx-time').textContent =
-      (t.date || '—') + ' · ' + (q.quoteTime || '—').slice(11, 19) + (t.isLive ? ' · 实时' : '');
-    card.querySelector('.idx-axis').innerHTML = cfg.axis.map(x => `<span>${esc(x)}</span>`).join('');
+      (t.date || '—') + ' · ' + (q.quoteTime || '—').slice(11, 19) + (cfg.stale && cfg.warning==='上次行情'?' · 缓存':t.isLive?' · 实时':'');
+    card.querySelector('.idx-axis').innerHTML = cfg.axis.map((x,i) => `<span style="left:${axisTicks(cfg.session)[i]*100}%">${esc(x)}</span>`).join('');
   } else {
     card.querySelector('.idx-price').className='idx-price';
     card.querySelector('.idx-chg').className='idx-chg';
     card.querySelector('.idx-price').textContent = '—';
     card.querySelector('.idx-chg').textContent = '数据源暂不可用';
-    card.querySelector('.idx-extra').textContent = esc(cfg.error || '');
+    card.querySelector('.idx-extra').textContent = cfg.error || '';
+    card.querySelector('.idx-time').textContent = '正在重试';
   }
   drawTrend(card);
 }
 
-async function loadIndices(force) {
+const asiaCards = $('.indices');
+const usCards = asiaCards.cloneNode(true);
+usCards.setAttribute('aria-label','美股三大指数 · 纽约时间');
+asiaCards.setAttribute('aria-label','A 股与港股指数');
+const usLabels=[['spx','标普 500','SPX'],['ixic','纳斯达克综合','IXIC'],['dji','道琼斯工业','DJI']];
+usCards.querySelectorAll('.idx-card').forEach((card,i)=>{
+  const [key,name,code]=usLabels[i];
+  card.dataset.key=key;
+  card.querySelector('.idx-name').textContent=name;
+  card.querySelector('.idx-code').textContent=code;
+  card.querySelector('.session').dataset.session='us';
+  card.querySelector('.session').textContent='美股 —';
+  card.querySelector('.idx-extra').textContent='昨收 —';
+  card.querySelector('.idx-axis').replaceChildren();
+});
+asiaCards.after(usCards);
+
+let isUS, indexRequest=0, retryTimer, failures=0;
+function switchIndices() {
+  const next=location.hash==='#us';
+  if (isUS===next) return;
+  isUS=next;
+  asiaCards.hidden=isUS;
+  usCards.hidden=!isUS;
+  for(const a of $$('.index-switch a')) a.setAttribute('aria-current',String(a.hash=== (isUS?'#us':'#indices')));
+  $('#index-note').textContent='正在更新行情…';
+  failures=0;
+  refreshPhase=null;
+  loadIndices();
+}
+
+function scheduleRetry() {
+  clearTimeout(retryTimer);
+  const delay=[2,5,15,30][Math.min(failures++,3)];
+  retryTimer=setTimeout(()=>{
+    if(!document.hidden && !refreshBusy.indices) loadIndices();
+  },delay*1000);
+}
+
+function lastCard(key, error) {
+  const old=state.cards.get(key)?.cfg;
+  if(!old?.available) return {key,available:false,error};
+  const points=old.trends.points.map(p=>p.live?{...p,live:false}:p);
+  return {...old,stale:true,warning:'上次行情',trends:{...old.trends,points,isLive:false,livePoint:null}};
+}
+
+async function loadIndices(force=false) {
+  const id=++indexRequest;
+  clearTimeout(retryTimer);
+  const market=isUS?'us':'asia';
+  const cards=isUS?usCards:asiaCards;
+  if(!force && !state.cards.get(cards.firstElementChild.dataset.key)?.cfg) {
+    // 本地快照只填空位，不能覆盖已经返回的网络结果。
+    api('/api/indices?market='+market+'&cached=1').then(d=>{
+      if(id!==indexRequest)return;
+      for(const x of d.indices)if(x.available && !state.cards.get(x.key)?.cfg)renderIndexCard(x);
+    }).catch(()=>{});
+  }
   try {
-    const d = await api('/api/indices' + (force ? '?force=1' : ''));
-    state.indices = d;
+    const d=await api('/api/indices?market='+market+(force?'&force=1':''));
+    if(id!==indexRequest) return {ok:!d.upstreamError,error:d.upstreamError||''};
+    state.indices=d;
     renderMarket(d.market);
     applyRefreshSchedule(d.market);
-    const first = d.indices.find(x => x.available);
-    $('#index-note').textContent =
-      `数据源：${d.source} · 行情时点：${first ? (first.quote.quoteTime || '—') : '—'} · 自动刷新 ${refreshLabel(d.market, 'indices')}` +
-      (d.upstreamError ? ` · 上游异常，展示上次缓存：${d.upstreamError}` : '');
-    $('#index-note').title = [$('#index-note').textContent, d.indexNote].filter(Boolean).join(' · ');
-    d.indices.forEach(renderIndexCard);
-    return { ok: !d.upstreamError, error: d.upstreamError || '' };
+    const note=$('#index-note');
+    const zone=isUS?'纽约时间 · 行情可能延迟':'北京时间';
+    note.textContent=zone+' · '+d.source+' · '+refreshLabel(d.market,'indices')+'刷新一次'+
+      (d.upstreamError?' · '+d.upstreamError+'，自动重试中':'');
+    note.title=note.textContent;
+    for(const cfg of d.indices) renderIndexCard(cfg.available ? cfg : lastCard(cfg.key,cfg.error));
+    if(d.upstreamError) scheduleRetry();
+    else failures=0;
+    return {ok:!d.upstreamError,error:d.upstreamError||''};
   } catch (e) {
-    $('#index-note').textContent = '数据源暂不可用：' + e.message + '（页面不展示模拟数据）';
-    $$('.idx-card').forEach(card => {
-      state.cards.set(card.dataset.key, { cfg: { available: false, key: card.dataset.key }, hover: -1 });
-      drawTrend(card);
-    });
-    if (refreshPhase === null) applyRefreshSchedule(null);
-    return { ok: false, error: e.message };
+    if(id===indexRequest){
+      $('#index-note').textContent='行情连接中断，自动重试中 · '+e.message;
+      for(const card of (isUS?usCards:asiaCards).children) renderIndexCard(lastCard(card.dataset.key,e.message));
+      if(refreshPhase===null) applyRefreshSchedule(null);
+      scheduleRetry();
+    }
+    return {ok:false,error:e.message};
   }
 }
 
@@ -614,24 +685,31 @@ const refreshTimers = { indices: null, sectors: null };
 const refreshBusy = { indices: false, sectors: false };
 let refreshPhase = null;
 
+function indexInterval(m) {
+  if(isUS) return m?.us==='盘中' ? 10000 : 120000;
+  return m?.trading ? REFRESH_CFG.live.indices : REFRESH_CFG.closed.indices;
+}
+function phaseKey(m) {
+  return indexInterval(m)+'/'+(m?.trading?'live':'closed');
+}
 function refreshLabel(market, kind) {
   const phase = market && market.trading ? 'live' : 'closed';
-  const ms = REFRESH_CFG[phase][kind];
+  const ms = kind==='indices' ? indexInterval(market) : REFRESH_CFG[phase][kind];
   return ms >= 1000 ? (ms / 1000) + ' 秒' : ms + ' 毫秒';
 }
 
 function applyRefreshSchedule(market) {
   const phase = market && market.trading ? 'live' : 'closed';
-  if (phase === refreshPhase) return;   // 状态没变就不重建定时器
-  refreshPhase = phase;
+  if (phaseKey(market) === refreshPhase) return;   // 状态没变就不重建定时器
+  refreshPhase = phaseKey(market);
   const cfg = REFRESH_CFG[phase];
   clearInterval(refreshTimers.indices);
   clearInterval(refreshTimers.sectors);
   refreshTimers.indices = setInterval(() => {
-    if (document.hidden || refreshBusy.indices) return;
+    if (document.hidden || refreshBusy.indices || $('#refresh').disabled) return;
     refreshBusy.indices = true;
     loadIndices().finally(() => { refreshBusy.indices = false; });
-  }, cfg.indices);
+  }, indexInterval(market));
   refreshTimers.sectors = setInterval(() => {
     if (document.hidden || refreshBusy.sectors) return;
     refreshBusy.sectors = true;
@@ -644,8 +722,7 @@ async function syncPhase() {
   try {
     const h = await api('/api/health');
     renderMarket(h.market);
-    const phase = h.market && h.market.trading ? 'live' : 'closed';
-    if (phase === refreshPhase) return;
+    if (phaseKey(h.market) === refreshPhase) return;
     applyRefreshSchedule(h.market);
     if (!document.hidden) { loadIndices(); loadSectors(); }
   } catch { /* 健康检查失败时保持当前调度 */ }
@@ -705,7 +782,8 @@ bindRankEvents();
 bindControls();
 tickClock();
 setInterval(tickClock, 1000);
-loadIndices();       // 首次成功后由 applyRefreshSchedule 按盘中/休盘设定定时器
+switchIndices();
+window.addEventListener('hashchange',switchIndices);
 loadSectors();
 api('/api/health').then(h => renderMarket(h.market)).catch(() => {});
 setInterval(syncPhase, 10000);   // 每 10s 轻量检测交易状态切换

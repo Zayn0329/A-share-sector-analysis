@@ -2,8 +2,8 @@
 
 /**
  * 全市场指数与板块资金流向监控台 —— 后端
- * 零第三方依赖：静态托管 + 东方财富公开行情接口代理 + 字段归一化 + 缓存
- * 重要：上游不可用时返回空状态，绝不使用模拟数据替代真实行情。
+ * 零第三方依赖：静态托管 + 公开行情接口代理 + 字段归一化 + 缓存
+ * 重要：上游不可用时标注缓存或返回空状态，绝不使用模拟数据替代真实行情。
  */
 
 const http = require('node:http');
@@ -16,16 +16,12 @@ const HOST = desktop ? '127.0.0.1' : process.env.HOST || '127.0.0.1';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
-const QUOTE_URL = 'https://push2.eastmoney.com/api/qt/stock/get';
-const TRENDS_URL = 'https://push2his.eastmoney.com/api/qt/stock/trends2/get';
 const CLIST_URL = 'https://push2.eastmoney.com/api/qt/clist/get';
 const UT = 'b2884a393a59ad64002292a3e90d46a5';
 
-const INDICES = [
-  { key: 'sh',  secid: '1.000001', name: '上证指数', code: '000001.SH', session: 'a',  minutes: 241, axis: ['09:30', '10:30', '11:30 / 13:00', '14:00', '15:00'] },
-  { key: 'hsi', secid: '100.HSI',  name: '恒生指数', code: 'HSI.HK',    session: 'hk', minutes: 331, axis: ['09:30', '10:30', '12:00 / 13:00', '14:30', '16:00'] },
-  { key: 'cyb', secid: '0.399006', name: '创业板指', code: '399006.SZ', session: 'a',  minutes: 241, axis: ['09:30', '10:30', '11:30 / 13:00', '14:00', '15:00'] }
-];
+const {createIndices,usClock}=require('./indices');
+const feeds=createIndices({getJson,bjTimeStr,
+  dir:path.join(process.env.LOCALAPPDATA||require('node:os').homedir(),'Money','Indices','v1')});
 
 const SECTOR_TYPES = {
   industry: { t: 2, label: '行业板块' },
@@ -33,7 +29,7 @@ const SECTOR_TYPES = {
   region:   { t: 1, label: '地域板块' }
 };
 
-const SOURCE_QUOTE = '东方财富行情接口 push2.eastmoney.com / push2his.eastmoney.com';
+const SOURCE_QUOTE = '东方财富、腾讯、Yahoo Finance';
 const SOURCE_FLOW = '东方财富板块资金流接口 push2.eastmoney.com（公开入口 data.eastmoney.com/bkzj/hy.html）';
 const FLOW_NOTE = '主力净额 = 超大单净额 + 大单净额，是按单笔成交规模分档的方向性差额估算值，非交易所官方数据、也非增量资金。';
 const OVERLAP_NOTE = '行业板块含东财一级/二级/三级分级行业，成分存在层级重叠，各行金额不可直接相加代表全市场总额；本页已对数值完全相同的重复口径条目去重。';
@@ -80,7 +76,7 @@ function marketStatus() {
   const hk = session(570, 720, 780, 960);       // 09:30-12:00 / 13:00-16:00
   return {
     beijingTime: `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`,
-    aShare, hk,
+    aShare, hk, ...usClock(),
     trading: aShare === '盘中' || hk === '盘中',
     note: '仅按北京时间交易时段与周末判断，法定节假日以交易所公告为准；非交易时段展示最近交易日收盘数据。'
   };
@@ -88,9 +84,9 @@ function marketStatus() {
 
 /* ---------------- 上游请求与缓存 ---------------- */
 
-async function getJson(url) {
+async function getJson(url,timeout=9000) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 9000);
+  const timer = setTimeout(() => ctrl.abort(), timeout);
   try {
     const res = await fetch(url, {
       signal: ctrl.signal,
@@ -112,19 +108,21 @@ const inflight = new Map();
 
 async function withCache(key, ttlMs, producer, force) {
   const hit = cache.get(key);
-  // force=1（手动刷新）跳过缓存且不写入缓存，避免影响自动刷新节奏
-  if (!force && hit && Date.now() < hit.expires) return { ...hit.data, cache: 'hit' };
+  // 手动刷新指数必须更新下一次普通读取，板块保留原有行为。
+  const index=key.startsWith("indices:");
   if (inflight.has(key)) return inflight.get(key);
+  if (!force && hit && Date.now() < hit.expires) return { ...hit.data, cache: 'hit' };
 
   const task = (async () => {
     try {
       const data = await producer();
       const payload = { ...data, fetchedAt: beijingNow() };
-      if (!force) cache.set(key, { data: payload, expires: Date.now() + ttlMs });
+      if (index && data.upstreamError) cache.delete(key);
+      else if (!force || index) cache.set(key, { data: payload, expires: Date.now() + ttlMs });
       return { ...payload, cache: 'miss' };
     } catch (err) {
       // 手动刷新失败要如实报错；自动刷新才允许降级到上次缓存
-      if (!force && hit) return { ...hit.data, cache: 'stale', upstreamError: String(err && err.message || err) };
+      if (!index && !force && hit) return { ...hit.data, cache: 'stale', upstreamError: String(err && err.message || err) };
       throw err;
     }
   })().finally(() => inflight.delete(key));
@@ -137,95 +135,6 @@ function num(v) {
   if (v === null || v === undefined || v === '' || v === '-') return null;
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
-}
-
-/* ---------------- 指数：实时报价 + 分时 + 分时量 ---------------- */
-
-const QUOTE_FIELDS = 'f43,f44,f45,f46,f47,f48,f57,f58,f59,f60,f86,f169,f170';
-const TREND_FIELDS1 = 'f1,f2,f3,f4,f5,f6,f7,f8';
-const TREND_FIELDS2 = 'f51,f52,f53,f54,f55,f56,f57,f58';
-
-async function fetchIndex(cfg) {
-  const qUrl = `${QUOTE_URL}?secid=${encodeURIComponent(cfg.secid)}&fields=${QUOTE_FIELDS}`;
-  const tUrl = `${TRENDS_URL}?secid=${encodeURIComponent(cfg.secid)}&fields1=${TREND_FIELDS1}&fields2=${TREND_FIELDS2}&ndays=1&iscr=0`;
-  const [q, t] = await Promise.all([getJson(qUrl), getJson(tUrl)]);
-  if (!q.data || !t.data) throw new Error('上游指数数据为空');
-
-  const d = q.data;
-  const decimal = num(d.f59) === null ? 2 : Number(d.f59);
-  const scale = Math.pow(10, decimal);
-  const price = v => { const n = num(v); return n === null ? null : n / scale; };
-  const pct = v => { const n = num(v); return n === null ? null : n / 100; };
-
-  const trends = Array.isArray(t.data.trends) ? t.data.trends : [];
-  const points = trends.map(row => {
-    const a = String(row).split(',');
-    return {
-      time: String(a[0] || '').slice(11, 16),
-      price: num(a[2]),
-      avg: num(a[7]) || null,
-      volume: num(a[5]) || 0,
-      amount: num(a[6]) || 0
-    };
-  }).filter(p => p.price !== null);
-
-  const quoteTime = bjTimeStr(d.f86);
-  const lastPrice = price(d.f43);
-  const m = marketStatus();
-  const isLive = cfg.session === 'a' ? m.aShare === '盘中' : m.hk === '盘中';
-
-  // 盘中：分时序列末端是分钟级快照，用同一来源的真实实时报价驱动最后一笔，
-  // 使 1 秒刷新时曲线末端跟着最新价跳动；保留原始值 rawPrice 供核对，不编造数值。
-  let livePoint = null;
-  if (isLive && points.length && lastPrice !== null) {
-    const tail = points[points.length - 1];
-    const rawPrice = tail.price;
-    tail.price = lastPrice;
-    tail.rawPrice = rawPrice;
-    tail.live = true;
-
-    // 实时累计成交量与分时各分钟成交量同口径；上游分时若略滞后，把差额补到当前分钟
-    const sumV = points.reduce((s, p) => s + (p.volume || 0), 0);
-    const qVol = num(d.f47);
-    if (qVol !== null && sumV > 0) {
-      const extra = qVol - sumV;
-      if (extra > 0 && extra < sumV * 0.05) {
-        tail.volume = (tail.volume || 0) + extra;
-        tail.liveVolume = true;
-      }
-    }
-    livePoint = { time: tail.time, price: lastPrice, rawPrice, quoteTime };
-  }
-
-  return {
-    available: true,
-    quote: {
-      last: lastPrice, open: price(d.f46), high: price(d.f44), low: price(d.f45),
-      prevClose: price(d.f60), change: price(d.f169), changePct: pct(d.f170),
-      volume: num(d.f47), amount: num(d.f48),
-      quoteTime
-    },
-    trends: {
-      preClose: num(t.data.preClose),
-      decimal,
-      minutes: cfg.minutes,
-      isLive,
-      livePoint,
-      date: trends.length ? String(trends[0]).slice(0, 10) : null,
-      points
-    }
-  };
-}
-
-async function fetchIndices() {
-  const settled = await Promise.allSettled(INDICES.map(fetchIndex));
-  const indices = INDICES.map((cfg, i) => {
-    const r = settled[i];
-    if (r.status === 'fulfilled') return { ...cfg, ...r.value };
-    return { ...cfg, available: false, error: String(r.reason && r.reason.message || r.reason) };
-  });
-  if (indices.every(x => !x.available)) throw new Error('三大指数行情全部获取失败');
-  return { indices, source: SOURCE_QUOTE, indexNote: '盘中分时末端由实时报价驱动、横轴按全天交易分钟铺展（右侧留白为剩余时段），含价格线、均价线与每分钟分时量；休市时为最近交易日完整分时。' };
 }
 
 /* ---------------- 板块：全市场分页取数 + 排序指标 ---------------- */
@@ -541,17 +450,7 @@ const server = http.createServer(async (req, res) => {
         const result=await active(amvHome,cutoff);
         return sendJson(res,200,{...result,cutoff,checkedAt:now},true);
       }
-      const {normalize}=require('./public/regime');
-      let rows;
-      try{
-        const json=await getJson('https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh000001,day,,,251,qfq');
-        rows=normalize(json.data.sh000001.day,cutoff);
-        if(rows.length<2)throw Error('日线不足');
-      }catch{
-        const json=await getJson('https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=1.000001&klt=101&fqt=0&lmt=251&end=20500101&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56');
-        rows=normalize(json.data.klines.map(r=>r.split(',')),cutoff);
-      }
-      return sendJson(res,200,{rows,cutoff});
+      return sendJson(res,200,await feeds.daily(cutoff));
     }
     if(p==='/api/opening'){
       const symbol=u.searchParams.get('symbol'),date=u.searchParams.get('date');
@@ -594,10 +493,14 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res,200,data);
     }
     if (p === '/api/indices') {
-      // 盘中 0.9s < 前端 1s；休市 60s < 前端 120s；force=1 由 withCache 跳过缓存
-      const ttl = m.trading ? 900 : 60000;
-      const payload = await withCache('indices:' + phase, ttl, fetchIndices, force);
-      return sendJson(res, 200, { ...payload, market: marketStatus() });
+      const group = u.searchParams.get('market')==='us' ? 'us' : 'asia';
+      if(u.searchParams.get('cached')==='1')
+        return sendJson(res,200,{...await feeds.indices(group,m,true),market:m,cache:'snapshot'});
+      const live = group==='us' ? m.us==='盘中' : m.trading;
+      const ttl = live ? (group==='us' ? 9000 : 900) : 60000;
+      const key = 'indices:'+group+':'+(live?'live':'closed');
+      const payload = await withCache(key,ttl,()=>feeds.indices(group,m),force);
+      return sendJson(res,200,{...payload,market:marketStatus()});
     }
     if (p === '/api/sectors') {
       const type = u.searchParams.get('type') || 'industry';

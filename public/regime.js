@@ -47,6 +47,7 @@
   const wording=x=>x===1?'多头区间，可以买入':x===0?'空头区间，谨慎购买':'区间待确认';
   const stateColor=x=>x===1?up:x===0?down:neutral;
   const key='money.amv.daily';
+  let shStale=false, retry, retries=0;
   let span=60,amv=[],sh=[],source='',tick=0,checkedAt='';
   if(!compare)container.innerHTML='<div class="pairbar"><div><strong id="stateText">正在读取日线</strong> <span id="pairDates"></span></div><div class="lengths">'+[30,60,120].map(n=>'<button data-len="'+n+'">'+n+'日</button>').join('')+'<a href="/compare.html">叠加查看</a><a href="/desk.html#amv">导入</a></div></div>'+
     ['活跃市值 · 0AMV','上证指数 · 000001'].map((s,i)=>'<div class="pairpanel"><div><b>'+s+'</b> <span id="legend'+i+'"></span></div><svg id="bars'+i+'" viewBox="0 0 670 157" role="img" aria-label="'+s+'日K"></svg></div>').join('');
@@ -66,11 +67,12 @@
     const dates=[...new Set([...active,...sh].map(v=>v.date))].sort().slice(-span);
     const a=active.at(-1),later=sh.at(-1)?.date;
     const label=active===local?'手动导入':source;
-    const old=!!a&&later!==a.date;
+    const old=!!a&&(shStale||later!==a.date);
     const valid=a&&!old;
     $('stateText').textContent=old?(later&&later>a.date?'活跃市值待更新':'上证日线待核验'):a?'次日 · '+wording(a.next):'等待活跃市值';
     $('stateText').style.color=valid?stateColor(a.next):neutral;
     $('pairDates').textContent=a?a.date+' 收盘　'+label+(later&&later>a.date?'　等待指南针接收 '+later+' 盘后数据':a.trigger?'　最近切换 '+a.trigger:''):'可在副屏导入 0AMV 日线 CSV';
+    if(shStale)$('pairDates').textContent+=later?'　上证缓存至 '+later+'，正在重试':'　上证正在重试';
     $('pairDates').title=checkedAt?'最近检查 '+checkedAt+'（北京时间）':'';
     if(compare){
       window.drawComparison({sh,active,span,source:label,amvHighlight});
@@ -122,6 +124,7 @@
     legend(null);
   }
   async function load(){
+    clearTimeout(retry);
     const id=++tick;
     if(compare){$('refresh').disabled=true;$('refresh').textContent='刷新中…'}
     const get=async name=>{
@@ -141,7 +144,12 @@
       checkedAt=results[0].value?.checkedAt||checkedAt;
       amv=results[0].value?.rows||[];
       source=results[0].value?.source||'读取失败';
-      sh=results[1].value?.rows||[];
+      const result=results[1].value;
+      shStale=!result?.rows?.length || !!result.stale;
+      if(result?.rows?.length)sh=result.rows;
+      if(shStale){
+        retry=setTimeout(()=>{if(!document.hidden&&!container.hidden)load()},[2000,5000,15000,60000][Math.min(retries++,3)]);
+      }else retries=0;
       if(compare){$('refresh').disabled=false;$('refresh').textContent='刷新'}
       render();
     }
