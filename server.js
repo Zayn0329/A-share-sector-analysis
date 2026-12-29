@@ -471,15 +471,38 @@ if (desktop) {
 // The tray process owns the schedule, independent of browser timers.
 const envDir=path.join(process.env.LOCALAPPDATA||require('node:os').homedir(),'Money','PublicEnvironment','v1');
 let envTask=null,envMessage='等待首次采集',envStart=0,envSlot='';
-function refreshEnvironment(manual=false){
+const amvHome=desktop?process.env.MONEY_HOME:['localhost','127.0.0.1'].includes(HOST)?path.dirname(__dirname):null;
+const {active,cutoffAt}=require('./active');
+let lastAmv='',pendingAmv=false,checking=false,checkedAt='';
+async function checkClose(){
+  const now=beijingNow(),time=now.slice(11,16);
+  if(checking||(!amvHome))return;
+  if(checkedAt&&!(time>='15:00'&&time<'16:00')&&now.slice(0,16)===checkedAt.slice(0,16))return;
+  checking=true;
+  try{
+    const result=await active(amvHome,cutoffAt(now));
+    checkedAt=now;
+    const row=result.rows.at(-1);
+    if(!row)return;
+    const key=JSON.stringify(row);
+    if(lastAmv&&lastAmv!==key)pendingAmv=true;
+    lastAmv=key;
+    if(pendingAmv&&!envTask&&(time<'15:00'||time>='15:10')){
+      refreshEnvironment(false,true);
+    }
+  }finally{checking=false;}
+}
+function refreshEnvironment(manual=false,amvOnly=false){
   const now=beijingNow(),date=now.slice(0,10),time=now.slice(11,16);
   const cutoff=time>='15:10'?date:new Date(Date.parse(date)-86400000).toISOString().slice(0,10);
   const slot=cutoff+'-'+(time>='15:10'?time.slice(0,2):'before');
-  if(envTask||(!manual&&slot===envSlot)||(manual&&Date.now()-envStart<30000))return;
-  envSlot=slot;envStart=Date.now();envMessage='正在核对历史与沪深300';
+  if(envTask||(!manual&&!amvOnly&&slot===envSlot)||(manual&&Date.now()-envStart<30000))return;
+  if(!amvOnly)envSlot=slot;
+  pendingAmv=false;
+  envStart=Date.now();envMessage=amvOnly?'正在同步活跃市值':'正在核对历史与沪深300';
   const home=desktop?process.env.MONEY_HOME:path.dirname(__dirname);
   const worker=new (require('node:worker_threads').Worker)(path.join(__dirname,'collect.js'),{
-    workerData:{home,dir:envDir,cutoff,now}
+    workerData:{home,dir:envDir,cutoff,now,offline:amvOnly}
   });
   envTask=worker;
   worker.on('message',x=>{envMessage=x.message;});
@@ -511,11 +534,12 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res,200,{rows,busy:!!envTask,message:envMessage,version:'M100.1'},true);
     }
     if(p==='/api/active'||p==='/api/shdaily'){
-      const now=beijingNow(),day=now.slice(0,10);
-      const cutoff=now.slice(11,16)>='15:05'?day:new Date(Date.parse(day)-86400000).toISOString().slice(0,10);
+      const now=beijingNow(),cutoff=cutoffAt(now);
       if(p==='/api/active'){
-        const result=await require('./active').active(desktop?process.env.MONEY_HOME:null,cutoff);
-        return sendJson(res,200,{...result,cutoff});
+        if(!['localhost:'+server.address().port,'127.0.0.1:'+server.address().port].includes(req.headers.host))
+          return sendJson(res,403,{error:'仅限本机'});
+        const result=await active(amvHome,cutoff);
+        return sendJson(res,200,{...result,cutoff,checkedAt:now},true);
       }
       const {normalize}=require('./public/regime');
       let rows;
@@ -605,6 +629,9 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, HOST, () => {
   if(['localhost','127.0.0.1'].includes(HOST)){
+    const poll=()=>checkClose().catch(()=>{checking=false;});
+    poll();
+    setInterval(poll,5000).unref();
     setTimeout(refreshEnvironment,500);
     setInterval(refreshEnvironment,60000).unref();
   }

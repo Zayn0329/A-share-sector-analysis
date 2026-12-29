@@ -47,7 +47,7 @@
   const wording=x=>x===1?'多头区间，可以买入':x===0?'空头区间，谨慎购买':'区间待确认';
   const stateColor=x=>x===1?up:x===0?down:neutral;
   const key='money.amv.daily';
-  let span=60,amv=[],sh=[],source='',tick=0;
+  let span=60,amv=[],sh=[],source='',tick=0,checkedAt='';
   if(!compare)container.innerHTML='<div class="pairbar"><div><strong id="stateText">正在读取日线</strong> <span id="pairDates"></span></div><div class="lengths">'+[30,60,120].map(n=>'<button data-len="'+n+'">'+n+'日</button>').join('')+'<a href="/compare.html">叠加查看</a><a href="/desk.html#amv">导入</a></div></div>'+
     ['活跃市值 · 0AMV','上证指数 · 000001'].map((s,i)=>'<div class="pairpanel"><div><b>'+s+'</b> <span id="legend'+i+'"></span></div><svg id="bars'+i+'" viewBox="0 0 670 157" role="img" aria-label="'+s+'日K"></svg></div>').join('');
   const legendHost=compare?$('amvAxis').parentElement:container.querySelector('.pairpanel b');
@@ -66,11 +66,12 @@
     const dates=[...new Set([...active,...sh].map(v=>v.date))].sort().slice(-span);
     const a=active.at(-1),later=sh.at(-1)?.date;
     const label=active===local?'手动导入':source;
-    const old=!!a&&(!later||later>a.date);
+    const old=!!a&&later!==a.date;
     const valid=a&&!old;
-    $('stateText').textContent=old?(later?'活跃市值待更新':'上证日线待核验'):a?'次日 · '+wording(a.next):'等待活跃市值';
+    $('stateText').textContent=old?(later&&later>a.date?'活跃市值待更新':'上证日线待核验'):a?'次日 · '+wording(a.next):'等待活跃市值';
     $('stateText').style.color=valid?stateColor(a.next):neutral;
-    $('pairDates').textContent=a?a.date+' 收盘　'+label+(a.trigger?'　最近切换 '+a.trigger:''):'可在副屏导入 0AMV 日线 CSV';
+    $('pairDates').textContent=a?a.date+' 收盘　'+label+(later&&later>a.date?'　等待指南针接收 '+later+' 盘后数据':a.trigger?'　最近切换 '+a.trigger:''):'可在副屏导入 0AMV 日线 CSV';
+    $('pairDates').title=checkedAt?'最近检查 '+checkedAt+'（北京时间）':'';
     if(compare){
       window.drawComparison({sh,active,span,source:label,amvHighlight});
       return;
@@ -129,9 +130,15 @@
       return r.json();
     };
     const results=await Promise.allSettled([
-      get('active'),get('shdaily')
+      get('active').then(data=>{
+        if(id===tick){
+          checkedAt=data.checkedAt;amv=data.rows;source=data.source;render();
+        }
+        return data;
+      }),get('shdaily')
     ]);
     if(id===tick){
+      checkedAt=results[0].value?.checkedAt||checkedAt;
       amv=results[0].value?.rows||[];
       source=results[0].value?.source||'读取失败';
       sh=results[1].value?.rows||[];
@@ -156,7 +163,7 @@
       try{
         if(file.size>5000000)throw Error();
         const now=new Date(Date.now()+8*3600000),today=now.toISOString();
-        const date=today.slice(11,16)>='15:05'?today.slice(0,10):new Date(+now-86400000).toISOString().slice(0,10);
+        const date=today.slice(11,16)>='15:00'?today.slice(0,10):new Date(+now-86400000).toISOString().slice(0,10);
         const rows=normalize(fromCSV(await file.text()),date,true).slice(-251);
         if(rows.length<2)throw Error();
         localStorage.setItem(key,JSON.stringify(rows));render();
@@ -169,6 +176,28 @@
   }
   window.addEventListener('storage',e=>{if(e.key===key)render()});
   $('refresh').addEventListener('click',load);
-  setInterval(()=>{if(!document.hidden&&!container.hidden)load()},300000);
+  let last='',polling=false;
+  async function check(){
+    if(document.hidden||container.hidden||polling)return;
+    const now=new Date(Date.now()+28800000).toISOString();
+    const time=now.slice(11,16),fast=time>='15:00'&&time<'16:00';
+    if(!fast&&last===time)return;
+    const minute=last!==time; last=time;
+    polling=true;
+    try{
+      if(minute&&(Number(time.slice(3))%5===0||(fast&&sh.at(-1)?.date!==now.slice(0,10)))){await load();return;}
+      const id=tick;
+      const res=await fetch('/api/active',{signal:AbortSignal.timeout(8000)});
+      if(!res.ok||id!==tick)return;
+      const data=await res.json();
+      if(id!==tick)return;
+      checkedAt=data.checkedAt;
+      if(data.source!==source||JSON.stringify(data.rows.at(-1))!==JSON.stringify(amv.at(-1))){
+        amv=data.rows;source=data.source;render();
+      }
+    }catch{ /* Retry after a transient local read failure. */ }
+    finally{polling=false;}
+  }
+  setInterval(check,5000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!container.hidden)load()});
 })();
