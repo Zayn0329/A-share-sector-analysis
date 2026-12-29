@@ -66,6 +66,7 @@ function inspect(day){
 function table(){
   visible=data.filter(r=>(!$('from').value||r.date>=$('from').value)&&(!$('to').value||r.date<=$('to').value)&&
     (!$('filter').value||r.state===$('filter').value)).reverse();
+  page=Math.min(page,Math.max(0,Math.ceil(visible.length/15)-1));
   $('rows').innerHTML=visible.slice(page*15,page*15+15).map(r=>
     '<tr data-day="'+r.date+'" class="'+(selected===r.date?'selected':'')+'"><td><button>'+r.date+'</button></td><td class="'+
     (r.up===3?'up':r.down===3?'down':'')+'">'+r.state+'</td><td><b>'+(r.score??'—')+'</b></td>'+
@@ -126,8 +127,10 @@ async function load(refresh=false){
     $('status').textContent=message+'　·　'+(rows.length?'数据截至 '+rows.at(-1).date+'　·　15:00 检查活跃市值，15:10 后评分':'暂无可用历史，请检查日线与网络');
     if(busy)delay=3500;
     $('refresh').disabled=busy;
-    if(rows.length&&JSON.stringify(rows)!==JSON.stringify(data)){
-      if(selected===data.at(-1)?.date)selected='';
+    if(!rows.length){
+      data=[];selected='';page=0;$('report').hidden=true;
+    }else if(JSON.stringify(rows)!==JSON.stringify(data)){
+      if(selected===data.at(-1)?.date||!rows.some(r=>r.date===selected))selected='';
       data=rows;$('report').hidden=false;inspect(selected||rows.at(-1).date);
     }
   }catch{$('status').textContent='读取失败，请检查本机服务。已显示的数据可能较早。';$('refresh').disabled=false;}

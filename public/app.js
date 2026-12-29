@@ -414,6 +414,21 @@ function sectorImpact({score, amount}) {
   return Number.isFinite(ratio) ? ratio : null;
 }
 
+// 固定长度的有序榜单。同分沿用数据源的先后顺序。
+function topRanks(items,key,sign,limit,positiveOnly=false) {
+  const top=[];
+  for(const item of items) {
+    const value=item[key];
+    if(!Number.isFinite(value)||(positiveOnly&&value*sign<=0))continue;
+    if(top.length===limit && (value-top[limit-1][key])*sign<=0)continue;
+    let i=top.length;
+    while(i>0 && (value-top[i-1][key])*sign>0)i--;
+    top.splice(i,0,item);
+    if(top.length>limit)top.pop();
+  }
+  return top;
+}
+
 function renderRanks() {
   const list = $('#rank-list');
   const d = state.sectors;
@@ -421,9 +436,7 @@ function renderRanks() {
     list.innerHTML = '<div class="rank-empty">正在取数…</div>';
     return;
   }
-  const items = d.items.filter(x => Number.isFinite(x.score));
-  const sorted = items.slice().sort((a, b) => state.order === 'up' ? b.score - a.score : a.score - b.score);
-  const top = sorted.slice(0, state.limit);
+  const top = topRanks(d.items,'score',state.order==='up'?1:-1,state.limit);
   $('#rank-rule').textContent = state.order === 'up'
     ? '排序：涨跌幅 × 流通总市值，取数值最大的 10 个板块；最大的在最上、最小的在最下'
     : '排序：涨跌幅 × 流通总市值，取数值最小的 10 个板块（跌幅最大）；最小的在最上';
@@ -544,8 +557,8 @@ function drawDonut(el, segments, palette, pop) {
 function renderSummary(d) {
   const notes = (d && d.notes) || { flow: '', overlap: '', score: '' };
   const items = (d && Array.isArray(d.items)) ? d.items.filter(x => Number.isFinite(x.mainNet)) : [];
-  const inflow = items.filter(x => x.mainNet > 0).slice().sort((a, b) => b.mainNet - a.mainNet).slice(0, 10);
-  const outflow = items.filter(x => x.mainNet < 0).slice().sort((a, b) => a.mainNet - b.mainNet).slice(0, 10);
+  const inflow = topRanks(items,'mainNet',1,10,true);
+  const outflow = topRanks(items,'mainNet',-1,10,true);
   const inSum = inflow.reduce((s, x) => s + x.mainNet, 0);
   const outSum = outflow.reduce((s, x) => s + Math.abs(x.mainNet), 0);
   const net = inSum - outSum;

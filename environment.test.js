@@ -58,3 +58,28 @@ test('重复启动不重复记账，重启后保留评分时间',async()=>{
   assert.equal(fs.readFileSync(history,'utf8'),first);
   fs.unlinkSync(history);fs.unlinkSync(file);fs.rmdirSync(dir);
 });
+
+test('滚动结算逐日核对，保留零笔并移出过期记录',()=>{
+  const days=trend();
+  days.forEach((x,i)=>{
+    x.done=i%6;x.wins=Math.floor(x.done/2);
+    if(i%27===0)delete x.wins;
+  });
+  calculate(days).forEach((row,i)=>{
+    const window=days.slice(Math.max(0,i-19),i+1).filter(d=>d.wins!=null);
+    assert.equal(row.coverage,window.length);
+    for(const k of ['done','wins'])assert.equal(row[k],window.reduce((s,d)=>s+d[k],0));
+    if(window.length<20)assert.equal(row.score,null);
+  });
+});
+test('存档未变复用，强制刷新、增加或移除输入均重读',t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'money-refresh-'));
+  const file=path.join(dir,'sample.json');
+  t.after(()=>{fs.rmSync(file,{force:true});fs.rmdirSync(dir);});
+  let calls=0;
+  const read=require('./environment').archiveReader(dir,['sample.json'],()=>++calls);
+  assert.equal(read(),1);assert.equal(read(),1);assert.equal(read(true),2);
+  fs.writeFileSync(file,'[]');assert.equal(read(),3);
+  fs.writeFileSync(file,'[1]');assert.equal(read(),4);
+  fs.unlinkSync(file);assert.equal(read(),5);
+});

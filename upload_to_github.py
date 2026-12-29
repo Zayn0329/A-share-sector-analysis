@@ -49,7 +49,7 @@ def check():
     require(f"{REPO}/raw/refs/heads/main/Money.exe" in doc, "请核对下载地址")
     assets = {"server.js", "public/index.html", "public/styles.css", "public/app.js", 'indicators.js','public/menu.js','public/money.css','public/desk.html','public/desk.js','public/regime.js','public/compare.html','public/compare.css','public/compare.js','active.js','indices.js','environment.js','collect.js','public/environment.html','public/environment.css','public/board.js'}
     public_files = assets | {
-        ".gitignore", ".vscode/tasks.json", "README.md", "CHANGELOG.md", "Money.exe",
+        ".gitignore", "README.md", "CHANGELOG.md", "Money.exe",
         "desktop/build.ps1", "desktop/Money.cs", "desktop/Money.ico", "package.json",
         "environment.test.js", "indices.test.js", "indicators.test.js", "upload_to_github.py",
         "remove_autostart.vbs", "run_hidden.vbs", "setup_autostart.vbs",

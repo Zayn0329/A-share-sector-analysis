@@ -108,7 +108,7 @@ const inflight = new Map();
 
 async function withCache(key, ttlMs, producer, force) {
   const hit = cache.get(key);
-  // 手动刷新指数必须更新下一次普通读取，板块保留原有行为。
+  // 刷新成功后同步更新缓存，防止下一次轮询退回旧快照。
   const index=key.startsWith("indices:");
   if (inflight.has(key)) return inflight.get(key);
   if (!force && hit && Date.now() < hit.expires) return { ...hit.data, cache: 'hit' };
@@ -118,7 +118,7 @@ async function withCache(key, ttlMs, producer, force) {
       const data = await producer();
       const payload = { ...data, fetchedAt: beijingNow() };
       if (index && data.upstreamError) cache.delete(key);
-      else if (!force || index) cache.set(key, { data: payload, expires: Date.now() + ttlMs });
+      else cache.set(key, { data: payload, expires: Date.now() + ttlMs });
       return { ...payload, cache: 'miss' };
     } catch (err) {
       // 手动刷新失败要如实报错；自动刷新才允许降级到上次缓存
@@ -380,6 +380,21 @@ if (desktop) {
 
 // The tray process owns the schedule, independent of browser timers.
 const envDir=path.join(process.env.LOCALAPPDATA||require('node:os').homedir(),'Money','PublicEnvironment','v1');
+const readArchive=require('./environment').archiveReader(envDir,['history.json','sessions.json','settlements.csv'],()=>{
+  const file=path.join(envDir,'history.json');
+  const archive=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):[];
+  const sessions=path.join(envDir,'sessions.json');
+  const days=fs.existsSync(sessions)?JSON.parse(fs.readFileSync(sessions,'utf8')):[];
+  const {calculate,withCounts}=require('./environment');
+  const counts=withCounts(days,envDir);
+  const saved=new Map(archive.map(x=>[x.date,x]));
+  const rows=calculate(counts.rows).filter(x=>x.date>='2024-01-01').map(x=>{
+    const prior=saved.get(x.date);
+    const unchanged=prior && Object.keys(x).every(k=>x[k]===prior[k]);
+    return {...x,recorded:unchanged?prior.recorded:'等待归档'};
+  });
+  return {rows,warning:counts.warning};
+});
 let envTask=null,envMessage='等待首次采集',envStart=0,envSlot='';
 const amvHome=desktop?process.env.MONEY_HOME:['localhost','127.0.0.1'].includes(HOST)?path.dirname(__dirname):null;
 const {active,cutoffAt}=require('./active');
@@ -440,19 +455,8 @@ const server = http.createServer(async (req, res) => {
          (req.headers.origin&&req.headers.origin!=='http://'+req.headers.host))
         return sendJson(res,403,{error:'仅限本机同源访问'});
       if(req.method==='POST'&&req.headers['x-money-refresh']==='1')refreshEnvironment(true);
-      const file=path.join(envDir,'history.json');
-      const archive=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):[];
-      const sessions=path.join(envDir,'sessions.json');
-      const days=fs.existsSync(sessions)?JSON.parse(fs.readFileSync(sessions,'utf8')):[];
-      const {calculate,withCounts}=require('./environment');
-      const counts=withCounts(days,envDir);
-      const saved=new Map(archive.map(x=>[x.date,x]));
-      const rows=calculate(counts.rows).filter(x=>x.date>='2024-01-01').map(x=>{
-        const prior=saved.get(x.date);
-        const unchanged=prior && prior.done===x.done && prior.wins===x.wins && prior.score===x.score;
-        return {...x,recorded:unchanged?prior.recorded:'等待归档'};
-      });
-      const message=[envMessage.split(' · B1 ')[0],counts.warning].filter(Boolean).join(' · ');
+      const {rows,warning}=readArchive(req.method==='POST');
+      const message=[envMessage.split(' · B1 ')[0],warning].filter(Boolean).join(' · ');
       return sendJson(res,200,{rows,busy:!!envTask,message,version:'M100.1'},true);
     }
     if(p==='/api/active'||p==='/api/shdaily'){
