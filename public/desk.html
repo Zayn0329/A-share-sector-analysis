@@ -12,12 +12,12 @@
 <div><small>活跃市值 · 0AMV <button id="upload">导入</button></small><b id="rate">未接入</b><small id="cap">等待读入本地收盘记录</small></div>
 <div><small>观察范围</small><b id="count">—</b><small id="scope">正在核验沪深报价</small></div>
 <div><small>低开 / 日低触及 −3.5%</small><b id="risk">—</b><small id="riskTime">按报价日昨收计算</small></div>
-<div><small>B101 · 六项同现</small><b id="signals">—</b><small id="signalDate">收盘日线核对中</small></div>
+<div><small>B1 · 六项同现</small><b id="signals">—</b><small id="signalDate">收盘日线核对中</small></div>
 </section>
 <section id="pair" class="glass"></section>
 <div class="workspace">
 <article class="glass"><div class="rowline"><h2 id="listName">个股观察</h2>
-<div class="tools"><button id="all" class="solid">全部</button><button id="flag">低开或触线</button><button id="focus">B101</button></div></div>
+<div class="tools"><button id="all" class="solid">全部</button><button id="flag">低开或触线</button><button id="focus">B1</button></div></div>
 <div class="quotes"><table><thead><tr><th>股票</th><th>现价</th><th>涨跌</th><th>开盘</th><th>日低</th><th>J 值</th><th>收盘距黄线</th></tr></thead><tbody id="rows"></tbody></table>
 <div id="empty" class="message">正在连接行情…</div></div>
 <div class="sub" id="hint" role="status"></div>
@@ -31,7 +31,7 @@
 <p id="wave" class="sub"></p>
 </article></div>
 <footer>腾讯报价 · 交易时段约 10 秒刷新。价格红涨绿跌，K 线与量柱按收盘相对开盘着色。列表中的日低为全日行情，详情的前十分钟最低仅取同日报价对应的 09:35 和 09:40 两根五分钟线。指标按最近已收日线计算，盘中不更新。<details><summary>数据与筛选口径</summary>
-<p>只观察沪深 A 股，剔除 ST、退市标记和报价状态不明的代码。仅当日有效报价参与 B101 条件核对，非交易日可看历史快照。白线为双重 EMA10，黄线为 MA14、28、57、114 的均值。B101 同时要求白线在黄线上方、收盘高于黄线、两线上行、J＜13、DIFF＞0。仅列技术条件，不含组合、仓位和成交约束。</p>
+<p>只观察沪深 A 股，剔除 ST、退市标记和报价状态不明的代码。仅当日有效报价参与 B1 条件核对，非交易日可看历史快照。白线为双重 EMA10，黄线为 MA14、28、57、114 的均值。副屏 B1 沿用六项筛选条件，与市场环境统计的普通 B1 分开。副屏 B1 同时要求白线在黄线上方、收盘高于黄线、两线上行、J＜13、DIFF＞0。仅列技术条件，不含组合、仓位和成交约束。</p>
 <p>近 20 根中首根收阳、涨幅至少 5% 且成交量不低于此前五日均量三倍的日线为启动，区间止于最高收盘日。区间内至少两根涨幅达 5% 的阳线，随后至少两日回调。阴量比取峰值阳量日后最大阴量除以峰值阳量。图形统计不确认资金意图。仅供研究，不接交易账户。</p></details></footer>
 </main>
 <dialog id="manage"><form id="codesForm"><h2>副屏自选</h2>
