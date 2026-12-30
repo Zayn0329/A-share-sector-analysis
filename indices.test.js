@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 // Exercise the actual HTTP routes without opening a port or starting the archive worker.
-function service(fault, dir) {
+function service(fault, dir, Clock=Date) {
   let handler;
   const http = {createServer(fn) { handler = fn; return {listen() {}}; }};
   const fetch = async url => {
@@ -20,7 +20,7 @@ function service(fault, dir) {
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'server.js'),'utf8'), {
     require: name=>name==='node:http'?http:require(name),
-    __dirname, process:{env:{LOCALAPPDATA:dir},argv:[]}, fetch, Buffer, URL,
+    Date:Clock, __dirname, process:{env:{LOCALAPPDATA:dir},argv:[]}, fetch, Buffer, URL,
     AbortController, AbortSignal, setTimeout, clearTimeout, console
   });
   return (url='/api/indices')=>new Promise(resolve=>handler({url,headers:{}},
@@ -132,7 +132,11 @@ test('只保存经过校验的上证日 K，离线重启保留已收盘数据',a
 });
 test('同一时刻反复刷新只发出一组上游请求',async t=>{
   let calls=0;
-  const api=service(()=>{calls++;return false},temp(t));
+  // 与上面的模拟报价同一交易日，避免真实开盘时段触发过期行情补查。
+  class QuoteClock extends Date {
+    constructor(...args){super(...(args.length?args:['2025-12-29T09:30:10+08:00']));}
+  }
+  const api=service(()=>{calls++;return false},temp(t),QuoteClock);
   const rows=await Promise.all(Array.from({length:10},()=>api('/api/indices?force=1')));
   assert(rows.every(d=>d.indices.every(x=>x.available)));
   assert.equal(calls,6);

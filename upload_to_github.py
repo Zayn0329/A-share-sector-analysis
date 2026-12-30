@@ -52,8 +52,6 @@ def check():
         ".gitignore", "README.md", "CHANGELOG.md", "Money.exe",
         "desktop/build.ps1", "desktop/Money.cs", "desktop/Money.ico", "package.json",
         "environment.test.js", "indices.test.js", "indicators.test.js", "upload_to_github.py",
-        "remove_autostart.vbs", "run_hidden.vbs", "setup_autostart.vbs",
-        "start.bat", "status.bat", "stop.bat",
     }
     tracked = set(git("ls-files").splitlines())
     require(tracked == public_files, "公开文件清单不一致，请核对暂存区和发布清单")
