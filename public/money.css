@@ -219,7 +219,7 @@ h2,.desk h2,.metrics b,.market .idx-price{font-weight:600}
 @media(max-width:448px){.money-inner{gap:3px;padding-inline:5px}.nav-tools{gap:1px}.money-nav .nav-tools button{width:28px}.money-nav .nav-item>:is(a,button){font-size:12px}}
 @media(max-width:374px){.money-nav .nav-item>:is(a,button){font-size:11px}.money-inner{overflow-x:auto;justify-content:start}.nav-item{flex:none}}
 
-.market .indices[hidden]{display:none}
+.market .indices[hidden],.market .idx-card[hidden]{display:none}
 .market .idx-axis{position:relative;margin-inline:36px 42px;overflow:visible}
 .market .idx-axis span{position:absolute;transform:translateX(-50%);white-space:nowrap}
 @container (max-width:335px){

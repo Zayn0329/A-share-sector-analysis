@@ -3,12 +3,13 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+const sh = ['sh','上证指数','000001.SH','1.000001','sh000001','aShare'];
+const sz = ['sz','深证成指','399001.SZ','0.399001','sz399001','aShare'];
+const cyb = ['cyb','创业板指','399006.SZ','0.399006','sz399006','aShare'];
+const hsi = ['hsi','恒生指数','HSI.HK','100.HSI','hkHSI','hk'];
 const groups = {
-  asia: [
-    ['sh','上证指数','000001.SH','1.000001','sh000001','aShare'],
-    ['hsi','恒生指数','HSI.HK','100.HSI','hkHSI','hk'],
-    ['cyb','创业板指','399006.SZ','0.399006','sz399006','aShare']
-  ],
+  asia: [sh,hsi,cyb],
+  ashare: [sh,sz,cyb],
   us: [
     ['spx','标普 500','SPX','^GSPC','us.INX','us'],
     ['ixic','纳斯达克综合','IXIC','^IXIC','us.IXIC','us'],

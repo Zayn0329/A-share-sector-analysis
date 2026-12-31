@@ -338,14 +338,26 @@ usCards.querySelectorAll('.idx-card').forEach((card,i)=>{
 });
 asiaCards.after(usCards);
 
-let isUS, indexRequest=0, retryTimer, failures=0;
+// 沪港与沪深视图复用上证、创业板卡片，恒生和深成指保留各自的图表和缓存。
+const hkCard = $('.idx-card[data-key="hsi"]');
+const szCard = $('.idx-card[data-key="sh"]').cloneNode(true);
+szCard.dataset.key='sz';
+szCard.querySelector('.idx-name').textContent='深证成指';
+szCard.querySelector('.idx-code').textContent='399001.SZ';
+hkCard.after(szCard);
+
+let indexMarket, indexRequest=0, retryTimer, failures=0;
 function switchIndices() {
-  const next=location.hash==='#us';
-  if (isUS===next) return;
-  isUS=next;
-  asiaCards.hidden=isUS;
-  usCards.hidden=!isUS;
-  for(const a of $$('.index-switch a')) a.setAttribute('aria-current',String(a.hash=== (isUS?'#us':'#indices')));
+  const next=location.hash==='#us'?'us':location.hash==='#ashare'?'ashare':'asia';
+  if (indexMarket===next) return;
+  indexMarket=next;
+  asiaCards.hidden=next==='us';
+  usCards.hidden=next!=='us';
+  hkCard.hidden=next==='ashare';
+  szCard.hidden=next!=='ashare';
+  asiaCards.setAttribute('aria-label',next==='ashare'?'A股三大指数':'A 股与港股指数');
+  const hash=next==='asia'?'#indices':'#'+next;
+  for(const a of $$('.index-switch a')) a.setAttribute('aria-current',String(a.hash===hash));
   $('#index-note').textContent='正在更新行情…';
   failures=0;
   refreshPhase=null;
@@ -370,13 +382,13 @@ function lastCard(key, error) {
 async function loadIndices(force=false) {
   const id=++indexRequest;
   clearTimeout(retryTimer);
-  const market=isUS?'us':'asia';
-  const cards=isUS?usCards:asiaCards;
-  if(!force && !state.cards.get(cards.firstElementChild.dataset.key)?.cfg) {
+  const market=indexMarket;
+  const cards=Array.from((market==='us'?usCards:asiaCards).children).filter(card=>!card.hidden);
+  if(!force && cards.some(card=>!state.cards.get(card.dataset.key)?.cfg?.available)) {
     // 本地快照只填空位，不能覆盖已经返回的网络结果。
     api('/api/indices?market='+market+'&cached=1').then(d=>{
       if(id!==indexRequest)return;
-      for(const x of d.indices)if(x.available && !state.cards.get(x.key)?.cfg)renderIndexCard(x);
+      for(const x of d.indices)if(x.available && !state.cards.get(x.key)?.cfg?.available)renderIndexCard(x);
     }).catch(()=>{});
   }
   try {
@@ -386,7 +398,7 @@ async function loadIndices(force=false) {
     renderMarket(d.market);
     applyRefreshSchedule(d.market);
     const note=$('#index-note');
-    const zone=isUS?'纽约时间 · 行情可能延迟':'北京时间';
+    const zone=market==='us'?'纽约时间 · 行情可能延迟':'北京时间';
     note.textContent=zone+' · '+d.source+' · '+refreshLabel(d.market,'indices')+'刷新一次'+
       (d.upstreamError?' · '+d.upstreamError+'，自动重试中':'');
     note.title=note.textContent;
@@ -397,7 +409,7 @@ async function loadIndices(force=false) {
   } catch (e) {
     if(id===indexRequest){
       $('#index-note').textContent='行情连接中断，自动重试中 · '+e.message;
-      for(const card of (isUS?usCards:asiaCards).children) renderIndexCard(lastCard(card.dataset.key,e.message));
+      for(const card of cards) renderIndexCard(lastCard(card.dataset.key,e.message));
       if(refreshPhase===null) applyRefreshSchedule(null);
       scheduleRetry();
     }
@@ -699,7 +711,7 @@ const refreshBusy = { indices: false, sectors: false };
 let refreshPhase = null;
 
 function indexInterval(m) {
-  if(isUS) return m?.us==='盘中' ? 10000 : 120000;
+  if(indexMarket==='us') return m?.us==='盘中' ? 10000 : 120000;
   return m?.trading ? REFRESH_CFG.live.indices : REFRESH_CFG.closed.indices;
 }
 function phaseKey(m) {

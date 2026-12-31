@@ -511,7 +511,8 @@ const server = http.createServer(async (req, res) => {
       return output(data);
     }
     if (p === '/api/indices') {
-      const group = u.searchParams.get('market')==='us' ? 'us' : 'asia';
+      const market = u.searchParams.get('market');
+      const group = ['us','ashare'].includes(market) ? market : 'asia';
       if(u.searchParams.get('cached')==='1')
         return sendJson(res,200,{...await feeds.indices(group,m,true),market:m,cache:'snapshot'});
       const live = group==='us' ? m.us==='盘中' : m.trading;

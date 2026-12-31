@@ -31,6 +31,18 @@ function temp(t) {
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   return dir;
 }
+test('A股三大指数按沪深创排序，深成指与恒生的快照分开',async t=>{
+  const api=service(()=>false,temp(t));
+  const list=(await api('/api/indices?market=ashare')).indices;
+  assert.deepEqual(list.map(x=>x.code),['000001.SH','399001.SZ','399006.SZ']);
+  assert.ok(list.every(x=>x.available && x.session==='aShare' && x.minutes===241));
+  assert.equal(list[1].secid,'0.399001');
+  assert.equal(list[1].symbol,'sz399001');
+  assert.equal((await api()).indices[1].key,'hsi');
+  const cached=await api('/api/indices?market=ashare&cached=1');
+  assert.equal(cached.indices[1].key,'sz');
+  assert.equal(cached.indices[1].quote.last,3501);
+});
 test('冷启动上证分时断连时仍显示有效点位',async t=>{
   const api=service((url,sh,trend)=>sh&&trend,temp(t));
   const sh=(await api()).indices[0];
