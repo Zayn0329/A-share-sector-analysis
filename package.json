@@ -1,6 +1,6 @@
 {
   "name": "market-flow-dashboard",
-  "version": "1.2.5",
+  "version": "1.2.6",
   "private": true,
   "description": "A 股、港股与美股指数分时 + 行业板块涨跌幅×流通市值排序 + 冲击度 + 资金流向线条（零依赖 Node 前后端）",
   "scripts": {
