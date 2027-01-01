@@ -32,7 +32,7 @@ const SECTOR_TYPES = {
 const SOURCE_QUOTE = '东方财富、腾讯、Yahoo Finance';
 const SOURCE_FLOW = '东方财富板块资金流接口 push2.eastmoney.com（公开入口 data.eastmoney.com/bkzj/hy.html）';
 const FLOW_NOTE = '主力净额 = 超大单净额 + 大单净额，是按单笔成交规模分档的方向性差额估算值，非交易所官方数据、也非增量资金。';
-const OVERLAP_NOTE = '行业板块含东财一级/二级/三级分级行业，成分存在层级重叠，各行金额不可直接相加代表全市场总额；本页已对数值完全相同的重复口径条目去重。';
+const OVERLAP_NOTE = '行业板块含东财一级/二级/三级分级行业，成分存在层级重叠，各行金额不可直接相加代表全市场总额；同类别、同市场、同代码合并，跨层级不叠加推算全市场。';
 const SCORE_NOTE = '排序指标 = 当日涨跌幅(%) × 板块流通总市值，换算为亿元；为按该口径计算的估算值，不等于真实市值变动额。';
 
 /* ---------------- 北京时间与交易状态 ---------------- */
@@ -132,14 +132,14 @@ async function withCache(key, ttlMs, producer, force) {
 }
 
 function num(v) {
-  if (v === null || v === undefined || v === '' || v === '-') return null;
+  if (v === null || v === undefined || (typeof v !== 'number' && typeof v !== 'string') || !String(v).trim() || v === '-') return null;
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
 }
 
 /* ---------------- 板块：全市场分页取数 + 排序指标 ---------------- */
 
-const SECTOR_FIELDS = 'f12,f14,f2,f3,f6,f8,f20,f21,f62,f184,f66,f69,f72,f75,f78,f81,f84,f87,f124';
+const SECTOR_FIELDS = 'f12,f13,f14,f2,f3,f6,f8,f20,f21,f62,f184,f66,f69,f72,f75,f78,f81,f84,f87,f124';
 
 async function fetchSectorPage(t, pn) {
   const fsParam = encodeURIComponent(`m:90+t:${t}`);
@@ -153,10 +153,10 @@ function normalizeSector(r) {
   const changePct = num(r.f3);
   const floatCap = num(r.f21);
   const marketCap = num(r.f20);
-  const mainNet = num(r.f62) ?? 0;
+  const mainNet = num(r.f62);
   const score = (changePct === null || floatCap === null) ? null : (changePct / 100) * floatCap;
   return {
-    code: String(r.f12 || ''),
+    market: r.f13 ?? 90, code: String(r.f12 || ''),
     name: String(r.f14 || ''),
     price: num(r.f2),
     changePct,
@@ -242,24 +242,28 @@ async function fetchSectors(type) {
   if (!data?.raw.length) data = await fetchDirectoryQuotes(type);
   const {raw, total, failedPages, limited = false} = data;
 
-  // 分级行业里存在数值完全相同的重复口径条目（如「银行」与「银行Ⅱ」），保留名称更短的一条
+  // 金额相同并不能证明板块相同。每批只含一个类别，按市场及代码识别。
   const dedup = new Map();
-  for (const r of raw) {
-    if (!r || !r.f12) continue;
-    const item = normalizeSector(r);
-    const key = `${item.changePct}|${item.floatCap}|${item.mainNet}`;
-    const prev = dedup.get(key);
-    if (!prev || item.name.length < prev.name.length) dedup.set(key, item);
+  let validCount=0;
+  for(const r of raw){
+    if(!r || !String(r.f12||'').trim() || !String(r.f14||'').trim())continue;
+    const code=String(r.f12).trim().toUpperCase();
+    const key=type+':'+(r.f13??90)+':'+code;
+    const prev=dedup.get(key);
+    validCount++;
+    if(!prev || (num(r.f124)??0)>(num(prev.f124)??0))dedup.set(key,{...r,f12:code});
   }
-  const items = Array.from(dedup.values()).filter(x => x.code && x.name);
+  const records=Array.from(dedup.values());
+  const items=records.map(normalizeSector);
+  const missingNet=items.filter(x=>x.mainNet===null).length;
   items.sort((a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity));
 
-  const dataTime = bjTimeStr(raw.length ? raw[0].f124 : null);
+  const dataTime = bjTimeStr(records.reduce((t,r)=>Math.max(t,num(r.f124)??0),0)||null);
   let inflowTotal = 0, outflowTotal = 0, inflowCount = 0, outflowCount = 0, flatCount = 0, maxAbsFlow = 0, maxAbsScore = 0;
   for (const it of items) {
     if (it.mainNet > 0) { inflowTotal += it.mainNet; inflowCount += 1; }
     else if (it.mainNet < 0) { outflowTotal += it.mainNet; outflowCount += 1; }
-    else flatCount += 1;
+    else if(it.mainNet===0) flatCount += 1;
     maxAbsFlow = Math.max(maxAbsFlow, Math.abs(it.mainNet));
     maxAbsScore = Math.max(maxAbsScore, Math.abs(it.score || 0));
   }
@@ -269,11 +273,11 @@ async function fetchSectors(type) {
     limited, source: limited ? '东方财富公开板块目录及批量行情（仅统计有效返回，覆盖范围可能小于分级榜单）' : SOURCE_FLOW,
     dataTime,
     rawTotal: total,
-    count: items.length,
-    complete: raw.length === total && failedPages === 0,
+    count: items.length, validCount, mergedCount:validCount-items.length, missingNet,
+    complete: raw.length === total && validCount===raw.length && failedPages === 0,
     returned: raw.length,
     items,
-    summary: { inflowTotal, outflowTotal, netTotal: inflowTotal + outflowTotal, inflowCount, outflowCount, flatCount, maxAbsFlow, maxAbsScore },
+    summary: { inflowTotal:missingNet===items.length?null:inflowTotal, outflowTotal:missingNet===items.length?null:outflowTotal, netTotal:missingNet===items.length?null:inflowTotal + outflowTotal, inflowCount, outflowCount, flatCount, maxAbsFlow, maxAbsScore },
     notes: { score: SCORE_NOTE, flow: FLOW_NOTE, overlap: OVERLAP_NOTE }
   };
 }
@@ -447,7 +451,6 @@ const server = http.createServer(async (req, res) => {
   try {
     const m = marketStatus();
     // 盘中/休市用不同缓存键，状态切换时不会读到上一状态的旧缓存
-    const phase = m.trading ? 'live' : 'closed';
     const force = u.searchParams.get('force') === '1';
     if(p==='/api/environment'){
       const port=server.address().port;
@@ -515,7 +518,7 @@ const server = http.createServer(async (req, res) => {
       const group = ['us','ashare'].includes(market) ? market : 'asia';
       if(u.searchParams.get('cached')==='1')
         return sendJson(res,200,{...await feeds.indices(group,m,true),market:m,cache:'snapshot'});
-      const live = group==='us' ? m.us==='盘中' : m.trading;
+      const live = group==='us' ? m.us==='盘中' : group==='ashare' ? m.aShare==='盘中' : m.trading;
       const ttl = live ? (group==='us' ? 9000 : 900) : 60000;
       const key = 'indices:'+group+':'+(live?'live':'closed');
       const payload = await withCache(key,ttl,()=>feeds.indices(group,m),force);
@@ -524,8 +527,8 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/sectors') {
       const type = u.searchParams.get('type') || 'industry';
       if (!Object.hasOwn(SECTOR_TYPES, type)) return sendJson(res, 400, { error: '未知板块类型', detail: type });
-      const ttl = m.trading ? 4500 : 60000;
-      const payload = await withCache('sectors:' + phase + ':' + type, ttl, () => fetchSectors(type), force);
+      const ttl = m.aShare==='盘中' ? 4500 : 60000;
+      const payload = await withCache('sectors:' + m.aShare + ':' + type, ttl, () => fetchSectors(type), force);
       return sendJson(res, 200, { ...payload, market: marketStatus() });
     }
     if (p === '/api/health') {

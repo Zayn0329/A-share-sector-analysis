@@ -6,10 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 // Exercise the actual HTTP routes without opening a port or starting the archive worker.
-function service(fault, dir, Clock=Date) {
+function service(fault, dir, Clock=Date, sectors=null) {
   let handler;
   const http = {createServer(fn) { handler = fn; return {listen() {}}; }};
   const fetch = async url => {
+    if(sectors && url.includes('/clist/get'))return {ok:true,text:async()=>JSON.stringify({data:{total:sectors.length,diff:sectors}})};
     const sh = url.includes('1.000001')||url.includes('sh000001');
     const trend = url.includes('trends2');
     if (fault(url, sh, trend)) throw Error('模拟断连');
@@ -152,4 +153,33 @@ test('同一时刻反复刷新只发出一组上游请求',async t=>{
   const rows=await Promise.all(Array.from({length:10},()=>api('/api/indices?force=1')));
   assert(rows.every(d=>d.indices.every(x=>x.available)));
   assert.equal(calls,6);
+});
+
+test('不同代码同值不合并，同一代码取更新行，未知净额独立计数',async t=>{
+  const sample={f12:'BK1001',f14:'甲',f13:90,f3:1,f21:1e6,f62:400,f6:10000,f124:1735600000};
+  const rows=[sample,{...sample,f12:'BK1002',f14:'乙',f6:50000},
+    {...sample,f124:1735590000,f62:100},{...sample,f12:'BK1003',f62:'-'},
+    {...sample,f12:'BK1004',f62:0},{...sample,f12:''}];
+  const api=service(()=>false,temp(t),Date,rows);
+  const d=await api('/api/sectors?type=industry');
+  assert.deepEqual([d.returned,d.validCount,d.mergedCount,d.count,d.missingNet],[6,5,1,4,1]);
+  assert.equal(d.complete,false);
+  assert.equal(d.summary.flatCount,1);
+  assert.equal(d.summary.netTotal,800);
+  assert.deepEqual(d.items.map(x=>x.mainNet),[400,400,null,0]);
+  assert.deepEqual(d.items.slice(0,2).map(x=>x.score/x.amount),[1,.2]);
+  const none=await service(()=>false,temp(t),Date,[{...sample,f62:null}])('/api/sectors');
+  assert.equal(none.summary.netTotal,null);
+  const markets=await service(()=>false,temp(t),Date,[sample,{...sample,f13:91,f62:'  '}])('/api/sectors');
+  assert.deepEqual(markets.items.map(x=>x.market),[90,91]);
+  assert.equal(markets.missingNet,1);
+});
+test('港股仍交易时纯 A 股分时转入盘后刷新',()=>{
+  const js=fs.readFileSync(path.join(__dirname,'public/app.js'),'utf8');
+  const f=js.slice(js.indexOf('function indexInterval'),js.indexOf('function refreshLabel'));
+  const market={trading:true,aShare:'盘后',hk:'盘中',us:'盘前'};
+  const phase=indexMarket=>vm.runInNewContext(f+';phaseKey(market)',{market,indexMarket,REFRESH_CFG:{live:{indices:1000},closed:{indices:120000}}});
+  assert.equal(phase('ashare'),'120000/closed');
+  assert.equal(phase('asia'),'1000/closed');
+  market.us='盘中';assert.equal(phase('us'),'10000/closed');
 });

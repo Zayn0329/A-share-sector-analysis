@@ -460,12 +460,13 @@ function renderRanks() {
   const maxFlow = Math.max(1, ...top.map(x => Math.abs(x.mainNet || 0)));
   state.rowItems.clear();
   list.innerHTML = top.map((x, i) => {
-    state.rowItems.set(x.code, x);
+    const rowKey=x.market+':'+x.code;
+    state.rowItems.set(rowKey, x);
     const flowRed = (x.mainNet || 0) >= 0;
-    const width = Math.max(2, Math.abs(x.mainNet || 0) / maxFlow * 100);
+    const width = x.mainNet ? Math.max(2, Math.abs(x.mainNet) / maxFlow * 100) : 0;
     const scoreCls = cls(x.score);
     const impact = sectorImpact(x);
-    return `<div class="rank-row ${x.score >= 0 ? 'row-up' : 'row-down'}" data-code="${esc(x.code)}">
+    return `<div class="rank-row ${x.score >= 0 ? 'row-up' : 'row-down'}" data-code="${esc(rowKey)}">
       <span class="rank-no ${x.score >= 0 ? 'red' : 'blue'}">${i + 1}</span>
       <span class="rk-name"><b>${esc(x.name)}</b><small>${esc(x.code)}</small></span>
       <span class="rk-chg ${cls(x.changePct)}">${pct(x.changePct)}</span>
@@ -473,7 +474,7 @@ function renderRanks() {
       <span class="rk-score ${scoreCls}">${yi(x.score, true)}<small>亿元</small></span>
       <span class="rk-impact ${cls(impact)}">${signed(impact, 3)}</span>
       <span class="rk-line"><span class="line-track"><span class="line ${flowRed ? 'red' : 'blue'}" style="width:${width.toFixed(2)}%"></span></span></span>
-      <span class="rk-flow ${cls(x.mainNet)}">${yi(x.mainNet, true)}亿</span>
+      <span class="rk-flow ${cls(x.mainNet)}">${finite(x.mainNet)?yi(x.mainNet,true)+'亿':'—'}</span>
     </div>`;
   }).join('');
 }
@@ -577,6 +578,15 @@ function renderSummary(d) {
 
   drawDonut($('#donut-in'), inflow.map(x => ({ name: x.name, value: x.mainNet })), REDS, $('#donut-in-pop'));
   drawDonut($('#donut-out'), outflow.map(x => ({ name: x.name, value: Math.abs(x.mainNet) })), GREENS, $('#donut-out-pop'));
+  if(!items.length){
+    for(const side of ['in','out']){
+      $('#donut-'+side+'-center').textContent='—';
+      $('#sum-'+side+'-value').textContent='—';
+      $('#sum-'+side+'-sub').textContent='主力净额缺失';
+    }
+    $('#sum-center').textContent='缺少有效主力净额，暂不统计资金流向';
+    return;
+  }
   $('#donut-in-center').textContent = '流入前十';
   $('#donut-out-center').textContent = '流出前十';
   $('#sum-in-value').textContent = yi(inSum, true) + ' 亿';
@@ -619,10 +629,10 @@ async function loadSectors(force) {
     applyRefreshSchedule(d.market);
     // 分段渲染：时间与各段整体不换行，但段与段之间允许折行，避免时间戳被省略号截断
     const metaSegs = [
-      `${d.limited ? '公开目录' : d.complete ? '全市场' : '部分数据'} <b class="meta-num">${esc(String(d.count))}</b> 个${esc(d.label)}（源 ${esc(String(d.rawTotal))} 条 / 去重后）`,
+      `${d.limited ? '公开目录' : d.complete ? '全市场' : '部分数据'} <b class="meta-num">${esc(String(d.count))}</b> 个${esc(d.label)}（返回 ${d.returned} / 有效 ${d.validCount} / 合并 ${d.mergedCount} / 缺净额 ${d.missingNet}）`,
       `数据时点 <b class="meta-time">${esc(d.dataTime || '—')}</b>`
     ];
-    if (!d.complete) metaSegs.push(`有效返回 ${esc(String(d.returned))}/${esc(String(d.rawTotal))}`);
+    if (!d.complete) metaSegs.push(`目录返回 ${esc(String(d.returned))}/${esc(String(d.rawTotal))}`);
     if (d.upstreamError) metaSegs.push(`上游异常，展示缓存：${esc(d.upstreamError)}`);
     metaSegs.push(`自动刷新 ${esc(refreshLabel(d.market, 'sectors'))}`);
     $('#sector-meta').innerHTML = metaSegs
@@ -680,7 +690,7 @@ function bindRankEvents() {
       `<span>总市值</span><b>${money(x.marketCap)}</b>` +
       `<span>排序指标</span><b class="${cls(x.score)}">${yi(x.score, true)} 亿</b>` +
       `<span>冲击度（排序指标 ÷ 成交额）</span><b class="${cls(sectorImpact(x))}">${signed(sectorImpact(x), 3)}</b>` +
-      `<span>主力净额</span><b class="${cls(x.mainNet)}">${yi(x.mainNet, true)} 亿</b>` +
+      `<span>主力净额</span><b class="${cls(x.mainNet)}">${finite(x.mainNet)?yi(x.mainNet,true)+' 亿':'—'}</b>` +
       `<span>主力净占比</span><b class="${cls(x.mainPct)}">${pct(x.mainPct)}</b>` +
       `<span>超大单净额</span><b class="${cls(x.superNet)}">${yi(x.superNet, true)} 亿</b>` +
       `<span>大单净额</span><b class="${cls(x.bigNet)}">${yi(x.bigNet, true)} 亿</b>` +
@@ -712,19 +722,20 @@ let refreshPhase = null;
 
 function indexInterval(m) {
   if(indexMarket==='us') return m?.us==='盘中' ? 10000 : 120000;
-  return m?.trading ? REFRESH_CFG.live.indices : REFRESH_CFG.closed.indices;
+  const live=indexMarket==='ashare'?m?.aShare==='盘中':m?.trading;
+  return live ? REFRESH_CFG.live.indices : REFRESH_CFG.closed.indices;
 }
 function phaseKey(m) {
-  return indexInterval(m)+'/'+(m?.trading?'live':'closed');
+  return indexInterval(m)+'/'+(m?.aShare==='盘中'?'live':'closed');
 }
 function refreshLabel(market, kind) {
-  const phase = market && market.trading ? 'live' : 'closed';
+  const phase = market?.aShare==='盘中' ? 'live' : 'closed';
   const ms = kind==='indices' ? indexInterval(market) : REFRESH_CFG[phase][kind];
   return ms >= 1000 ? (ms / 1000) + ' 秒' : ms + ' 毫秒';
 }
 
 function applyRefreshSchedule(market) {
-  const phase = market && market.trading ? 'live' : 'closed';
+  const phase = market?.aShare==='盘中' ? 'live' : 'closed';
   if (phaseKey(market) === refreshPhase) return;   // 状态没变就不重建定时器
   refreshPhase = phaseKey(market);
   const cfg = REFRESH_CFG[phase];
